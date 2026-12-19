@@ -3,25 +3,25 @@ package org.pkozak
 import com.mojang.blaze3d.systems.RenderSystem
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
-import net.minecraft.client.MinecraftClient
 import net.minecraft.client.gl.ShaderProgramKeys
 import net.minecraft.client.gl.VertexBuffer
-import net.minecraft.client.option.KeyBinding
 import net.minecraft.client.render.Tessellator
-import net.minecraft.client.util.InputUtil
 import net.minecraft.client.util.math.MatrixStack
-import net.minecraft.util.ActionResult
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.RotationAxis
 import net.minecraft.util.math.Vec3d
+import net.minecraft.client.KeyMapping
+import net.minecraft.client.Minecraft
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.network.chat.Component
+import net.minecraft.world.InteractionResult
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
 import org.pkozak.screen.ShapesScreen
@@ -34,7 +34,7 @@ import kotlin.math.abs
 
 
 object PhantomShapesClient : ClientModInitializer {
-    private val client: MinecraftClient = MinecraftClient.getInstance()
+    private val client: Minecraft = Minecraft.getInstance()
     val logger: Logger = LoggerFactory.getLogger("phantomshapes")
     val options = Options()
 
@@ -55,25 +55,25 @@ object PhantomShapesClient : ClientModInitializer {
     private var lastCameraYaw = 0f
     private var lastCameraPitch = 0f
 
-    private var menuKeyBinding = KeyBindingHelper.registerKeyBinding(
-        KeyBinding(
-            "key.phantomshapes.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.phantomshapes.controls"
+    private var menuKeyBinding = KeyMappingHelper.registerKeyMapping(
+        KeyMapping(
+            "key.phantomshapes.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.phantomshapes.controls"
         )
     )
 
-    private val toggleRenderKeyBinding = KeyBindingHelper.registerKeyBinding(
-        KeyBinding(
+    private val toggleRenderKeyBinding = KeyMappingHelper.registerKeyMapping(
+        KeyMapping(
             "key.phantomshapes.toggle_render",
-            InputUtil.Type.KEYSYM,
+            InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_UNKNOWN,
             "category.phantomshapes.controls"
         )
     )
 
-    private var rerenderShapesKeyBinding = KeyBindingHelper.registerKeyBinding(
-        KeyBinding(
+    private var rerenderShapesKeyBinding = KeyMappingHelper.registerKeyMapping(
+        KeyMapping(
             "key.phantomshapes.rerender_shapes",
-            InputUtil.Type.KEYSYM,
+            InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_UNKNOWN,
             "category.phantomshapes.controls"
         )
@@ -97,7 +97,7 @@ object PhantomShapesClient : ClientModInitializer {
                 val frustum = context.frustum()!!
                 for (shape in shapes) {
                     val distance = shape.pos.distanceTo(camera.pos)
-                    val renderDistance = MinecraftClient.getInstance().options.viewDistance.value * 16
+                    val renderDistance = Minecraft.getInstance().options.viewDistance.value * 16
 
                     // Skip rendering if the shape is disabled or too far away
                     if (!shape.enabled || distance > renderDistance) continue
@@ -118,7 +118,7 @@ object PhantomShapesClient : ClientModInitializer {
 
             for (shape in shapes) {
                 val distance = shape.pos.distanceTo(context.camera().pos)
-                val renderDistance = MinecraftClient.getInstance().options.viewDistance.value * 16
+                val renderDistance = Minecraft.getInstance().options.viewDistance.value * 16
 
                 // Skip rendering if the shape is disabled or too far away
                 if (!shape.enabled || distance > renderDistance) continue
@@ -144,7 +144,7 @@ object PhantomShapesClient : ClientModInitializer {
 
         // Listen for block place events to update rendered shape blocks
         UseBlockCallback.EVENT.register { _, _, _, hitResult ->
-            if (!options.renderShapes || options.drawOnBlocks) return@register ActionResult.PASS
+            if (!options.renderShapes || options.drawOnBlocks) return@register InteractionResult.PASS
             val blockPos = hitResult.blockPos
             for (shape in shapes) {
                 if (shape.isInRange(blockPos.x, blockPos.z)) {
@@ -152,14 +152,14 @@ object PhantomShapesClient : ClientModInitializer {
                 }
             }
 
-            return@register ActionResult.PASS
+            return@register InteractionResult.PASS
         }
 
         // Load shapes from file when the world is loaded
-        ServerWorldEvents.LOAD.register(ServerWorldEvents.Load { _, _ -> loadShapes() })
+        ServerLevelEvents.LOAD.register(ServerLevelEvents.Load { _, _ -> loadShapes() })
         ClientPlayConnectionEvents.JOIN.register(ClientPlayConnectionEvents.Join { _, _, _ -> loadShapes() })
 
-        ServerWorldEvents.UNLOAD.register(ServerWorldEvents.Unload { _, _ ->
+        ServerLevelEvents.UNLOAD.register(ServerLevelEvents.Unload { _, _ ->
             logger.info("Unloading shapes and buffers")
             quadVboMap.clear()
             outlineVboMap.clear()
@@ -179,7 +179,7 @@ object PhantomShapesClient : ClientModInitializer {
             loaded = false
         })
 
-        ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { client: MinecraftClient ->
+        ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { client: Minecraft ->
             while (menuKeyBinding.wasPressed()) {
                 client.setScreen(ShapesScreen(client.currentScreen, shapes))
             }
@@ -229,7 +229,7 @@ object PhantomShapesClient : ClientModInitializer {
                 if (!options.drawOnBlocks) {
                     blockList = blockList.filter { block ->
                         val blockPos = BlockPos(block.x.toInt(), block.y.toInt(), block.z.toInt())
-                        val blockState = client.world?.getBlockState(blockPos) ?: return@filter false
+                        val blockState = client.level?.getBlockState(blockPos) ?: return@filter false
                         blockState.isAir || blockState.isReplaceable
                     }
                 }
@@ -310,7 +310,7 @@ object PhantomShapesClient : ClientModInitializer {
     }
 
     fun rerenderAllShapes() {
-        if (client.world == null) return
+        if (client.level == null) return
         for (shape in shapes) {
             shape.shouldRerender = true
         }

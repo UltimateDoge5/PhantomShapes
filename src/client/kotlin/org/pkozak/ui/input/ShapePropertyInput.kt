@@ -1,6 +1,6 @@
 package org.pkozak.ui.input
 
-import net.minecraft.client.MinecraftClient
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.widget.ClickableWidget
@@ -114,7 +114,7 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
         // Check for error first, after this we can be sure that the value is a number
         if (checkForError() !== null) return false
 
-        val handle = MinecraftClient.getInstance().window.handle
+        val handle = Minecraft.getInstance().window.handle
         val isCtrlPressed = InputUtil.isKeyPressed(handle, GLFW.GLFW_KEY_LEFT_CONTROL) ||
                 InputUtil.isKeyPressed(handle, GLFW.GLFW_KEY_RIGHT_CONTROL)
         val isShiftPressed = InputUtil.isKeyPressed(handle, GLFW.GLFW_KEY_LEFT_SHIFT) ||
