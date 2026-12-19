@@ -89,7 +89,7 @@ class Options {
 
         blockSizeOption = Option.createBuilder<Float>().name(Component.translatable("options.phantomshapes.block_size"))
             .description(OptionDescription.of(Component.translatable("options.phantomshapes.block_size.tooltip")))
-            .binding(0.7f, { blockSize }, { blockSize = it }).controller { opt ->
+            .binding(1f, { blockSize }, { blockSize = it }).controller { opt ->
                 FloatSliderControllerBuilder.create(opt).range(0.1f, 1.0f).step(0.1f).formatValue {
                     Component.literal((it * 100).toInt().toString() + "% of a block")
                 }
