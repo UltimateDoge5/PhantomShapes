@@ -2,10 +2,10 @@ package org.pkozak.screen
 
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.screen.Screen
-import net.minecraft.client.gui.tooltip.Tooltip
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.widget.ButtonWidget
 import net.minecraft.client.gui.widget.SimplePositioningWidget
-import net.minecraft.client.gui.widget.TextFieldWidget
+import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.render.RenderLayer
 import net.minecraft.util.math.Vec3d
 import net.minecraft.util.math.Vec3i
@@ -27,7 +27,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
     private var shapeType: ShapeType = ShapeType.CUBE
     private var shapePropertiesGenerator: ShapeInputGenerator? = null
 
-    private var shapeNameInput: TextFieldWidget? = null
+    private var shapeNameInput: EditBox? = null
     private var shapeTypeInput: ButtonWidget? = null // OptionListWidget is too complex and not worth the time
 
     private var xCoordsInput: ShapePropertyInput? = null
@@ -48,7 +48,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
         super.init()
 
         shapeNameInput =
-            TextFieldWidget(client!!.textRenderer, width / 3 - 25 - 54, 60, 52 * 3, 20, Component.literal("Shape name"))
+            EditBox(client!!.textRenderer, width / 3 - 25 - 54, 60, 52 * 3, 20, Component.literal("Shape name"))
         shapeNameInput!!.setPlaceholder(Component.literal("Shape name"))
         shapeNameInput!!.text = "New shape ${parent.shapes.size + 1}"
 
@@ -113,7 +113,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
             zCoordsInput!!.text = client?.player?.z?.toInt().toString()
         }
             .dimensions(width / 3 - 25 + 108, 100, 20, 20)
-            .tooltip(Tooltip.of(Component.literal("Center the shape on player position")))
+            .tooltip(Tooltip.create(Component.literal("Center the shape on player position")))
             .icon(Icons.PIN_ICON)
             .build()
 

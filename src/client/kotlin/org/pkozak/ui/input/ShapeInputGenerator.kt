@@ -1,7 +1,7 @@
 package org.pkozak.ui.input
 
-import net.minecraft.client.font.TextRenderer
-import net.minecraft.client.gui.widget.GridWidget
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.layouts.GridLayout
 import net.minecraft.util.math.Vec3i
 import org.pkozak.shape.*
 
@@ -13,18 +13,18 @@ import org.pkozak.shape.*
  * Rotation is technically not unique, but not shapes can practically benefit from it, so sometimes its omitted.
  * @param textRenderer Minecraft text renderer, retrieved from the context or the client
  */
-class ShapeInputGenerator(private val textRenderer: TextRenderer) {
+class ShapeInputGenerator(private val textRenderer: Font) {
     var shapeType: ShapeType = ShapeType.CUBE
 
     // Store all the elements in a list so we can return them for the required overload
     private val elements = mutableListOf<ShapeInput>()
 
-    var grid: GridWidget = GridWidget().setColumnSpacing(4).setRowSpacing(20)
-    private var adder = grid.createAdder(3)
+    var grid: GridLayout = GridLayout().columnSpacing(4).rowSpacing(20)
+    private var adder = grid.createRowHelper(3)
 
-    fun generateInputs(): GridWidget {
-        grid = GridWidget().setColumnSpacing(4).setRowSpacing(20) // Reset the grid
-        adder = grid.createAdder(3) // Reset the adder
+    fun generateInputs(): GridLayout {
+        grid = GridLayout().columnSpacing(4).rowSpacing(20) // Reset the grid
+        adder = grid.createRowHelper(3) // Reset the adder
 
         elements.clear()
 
@@ -79,23 +79,23 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
         // We have 2 possible edge cases
         when (elements.size) {
             4 -> {
-                adder.add(elements[0], 3)
-                adder.add(elements[1])
-                adder.add(elements[2])
-                adder.add(elements[3])
+                adder.addChild(elements[0], 3)
+                adder.addChild(elements[1])
+                adder.addChild(elements[2])
+                adder.addChild(elements[3])
             }
 
             5 -> {
-                adder.add(elements[0])
-                adder.add(elements[1], 2)
-                adder.add(elements[2])
-                adder.add(elements[3])
-                adder.add(elements[4])
+                adder.addChild(elements[0])
+                adder.addChild(elements[1], 2)
+                adder.addChild(elements[2])
+                adder.addChild(elements[3])
+                adder.addChild(elements[4])
             }
 
             else -> {
                 for (element in elements) {
-                    adder.add(element)
+                    adder.addChild(element)
                 }
             }
         }
@@ -155,7 +155,7 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
         return null
     }
 
-    fun editShape(editedShape: Shape): GridWidget {
+    fun editShape(editedShape: Shape): GridLayout {
         this.shapeType = editedShape.type
         val grid = generateInputs()
 

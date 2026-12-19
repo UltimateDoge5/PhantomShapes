@@ -1,6 +1,6 @@
 package org.pkozak.ui.input
 
-import net.minecraft.client.gui.widget.Widget
+import net.minecraft.client.gui.layouts.LayoutElement
 import java.util.function.Consumer
 
 
@@ -8,7 +8,7 @@ import java.util.function.Consumer
  * Interface for all shape inputs used in the ShapeInputGenerator, used for validation and getting the value.
  * @see ShapeInputGenerator
  */
-interface ShapeInput : Widget {
+interface ShapeInput : LayoutElement {
     fun checkForError(): String?
     fun getLabel(): Label?
     fun getValue(): String

@@ -1,10 +1,10 @@
 package org.pkozak.ui.input
 
 import net.minecraft.client.MinecraftClient
-import net.minecraft.client.font.TextRenderer
-import net.minecraft.client.gui.tooltip.Tooltip
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.widget.ClickableWidget
-import net.minecraft.client.gui.widget.TextFieldWidget
+import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.util.InputUtil
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
@@ -23,9 +23,9 @@ import kotlin.math.min
  *
  * @see net.minecraft.client.gui.widget.TextFieldWidget
  */
-class ShapePropertyInput(textRenderer: TextRenderer, private val placeholder: String, value: String) : ShapeInput,
-    TextFieldWidget(textRenderer, 50, 20, Component.literal(value)) {
-    constructor(textRenderer: TextRenderer, label: String, value: String, constraints: Constraint) : this(
+class ShapePropertyInput(textRenderer: Font, private val placeholder: String, value: String) : ShapeInput,
+    EditBox(textRenderer, 50, 20, Component.literal(value)) {
+    constructor(textRenderer: Font, label: String, value: String, constraints: Constraint) : this(
         textRenderer,
         label,
         value
@@ -33,7 +33,7 @@ class ShapePropertyInput(textRenderer: TextRenderer, private val placeholder: St
         this.constraints = constraints
     }
 
-    constructor(textRenderer: TextRenderer, x: Int, y: Int, placeholder: String) : this(
+    constructor(textRenderer: Font, x: Int, y: Int, placeholder: String) : this(
         textRenderer,
         placeholder,
         placeholder
@@ -47,14 +47,14 @@ class ShapePropertyInput(textRenderer: TextRenderer, private val placeholder: St
         set(value) {
             field = value
             if (label === null || label !== placeholder) {
-                super.tooltip = Tooltip.of(Component.literal(placeholder))
+                super.tooltip = Tooltip.create(Component.literal(placeholder))
             }
         }
 
     var tooltip: String? = placeholder
         set(value) {
             field = value
-            super.tooltip = Tooltip.of(Component.literal(value))
+            super.tooltip = Tooltip.create(Component.literal(value))
         }
 
     var constraints: Constraint? = Constraint(1, null)
