@@ -2,7 +2,7 @@ package org.pkozak.ui.input
 
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.layouts.GridLayout
-import net.minecraft.util.math.Vec3i
+import net.minecraft.core.Vec3i
 import org.pkozak.shape.*
 
 /**

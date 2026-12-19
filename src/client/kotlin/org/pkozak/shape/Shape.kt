@@ -1,16 +1,16 @@
 package org.pkozak.shape
 
 import kotlinx.serialization.json.JsonObject
-import net.minecraft.util.math.Box
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.math.Vec3i
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
+import net.minecraft.core.Vec3i
 import org.pkozak.Rotation
 import org.pkozak.ui.Icons
 import java.awt.Color
 
 abstract class Shape {
     abstract var color: Color
-    abstract var pos: Vec3d
+    abstract var pos: Vec3
     abstract var name: String
     abstract val type: ShapeType
     var enabled = true
@@ -19,11 +19,11 @@ abstract class Shape {
     var shouldReorder = false
     var blockAmount = -1 // -1 means unknown - the amount wasn't calculated yet
 
-    abstract fun generateBlocks(): MutableSet<Vec3d>
+    abstract fun generateBlocks(): MutableSet<Vec3>
 
-    fun generateTransformedBlocks(): MutableSet<Vec3d> {
+    fun generateTransformedBlocks(): MutableSet<Vec3> {
         val blocks = generateBlocks()
-        val transformedBlocks = mutableSetOf<Vec3d>()
+        val transformedBlocks = mutableSetOf<Vec3>()
 
         if (rotation.isZero()) {
             return blocks
@@ -38,7 +38,7 @@ abstract class Shape {
 
     abstract fun isInRange(x: Int, z: Int): Boolean
 
-    abstract fun getBoundingBox(): Box
+    abstract fun getBoundingBox(): AABB
 
     fun toggleVisibility() {
         enabled = !enabled
@@ -72,7 +72,7 @@ abstract class Shape {
             val name = json["name"].toString().replace("\"", "") // Same here
 
             val color = Color(json["color"].toString().toInt())
-            val pos = Vec3d(
+            val pos = Vec3(
                 (json["pos"] as JsonObject)["x"].toString().toDouble(),
                 (json["pos"] as JsonObject)["y"].toString().toDouble(),
                 (json["pos"] as JsonObject)["z"].toString().toDouble()
@@ -162,7 +162,7 @@ abstract class Shape {
                 "HEXAGON" -> {
                     val name = json["name"].toString().replace("\"", "")
                     val color = Color(json["color"].toString().toInt())
-                    val pos = Vec3d(
+                    val pos = Vec3(
                         (json["pos"] as JsonObject)["x"].toString().toDouble(),
                         (json["pos"] as JsonObject)["y"].toString().toDouble(),
                         (json["pos"] as JsonObject)["z"].toString().toDouble()
@@ -181,7 +181,7 @@ abstract class Shape {
                 "TUNNEL" -> {
                     val name = json["name"].toString().replace("\"", "")
                     val color = Color(json["color"].toString().toInt())
-                    val pos = Vec3d(
+                    val pos = Vec3(
                         (json["pos"] as JsonObject)["x"].toString().toDouble(),
                         (json["pos"] as JsonObject)["y"].toString().toDouble(),
                         (json["pos"] as JsonObject)["z"].toString().toDouble()

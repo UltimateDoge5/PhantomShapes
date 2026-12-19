@@ -3,7 +3,7 @@ package org.pkozak.shape
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.phys.Vec3
 import org.pkozak.util.MathUtil.Companion.lengthSq
 import java.awt.Color
 import kotlin.math.ceil
@@ -11,14 +11,14 @@ import kotlin.math.ceil
 class Cylinder(
     override var name: String,
     override var color: Color,
-    override var pos: Vec3d,
+    override var pos: Vec3,
     override var radius: Int,
     var height: Int
 ) : RadialShape() {
     override val type = ShapeType.CYLINDER
 
-    override fun generateBlocks(): MutableSet<Vec3d> {
-        val positions = mutableSetOf<Vec3d>()
+    override fun generateBlocks(): MutableSet<Vec3> {
+        val positions = mutableSetOf<Vec3>()
 
         val invRadius: Double = 1 / (radius + 0.5)
         val ceilRadius = ceil(radius + 0.5).toInt()
@@ -45,10 +45,10 @@ class Cylinder(
                 }
 
                 for (y in 0 until height) {
-                    positions.add(Vec3d(pos.x + x, pos.y + y, pos.z + z))
-                    positions.add(Vec3d(pos.x - x, pos.y + y, pos.z + z))
-                    positions.add(Vec3d(pos.x + x, pos.y + y, pos.z - z))
-                    positions.add(Vec3d(pos.x - x, pos.y + y, pos.z - z))
+                    positions.add(Vec3(pos.x + x, pos.y + y, pos.z + z))
+                    positions.add(Vec3(pos.x - x, pos.y + y, pos.z + z))
+                    positions.add(Vec3(pos.x + x, pos.y + y, pos.z - z))
+                    positions.add(Vec3(pos.x - x, pos.y + y, pos.z - z))
                 }
             }
         }

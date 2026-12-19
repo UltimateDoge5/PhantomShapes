@@ -7,11 +7,11 @@ import net.minecraft.client.gui.widget.ButtonWidget
 import net.minecraft.client.gui.widget.SimplePositioningWidget
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.render.RenderLayer
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.math.Vec3i
 import net.minecraft.network.chat.Component
 import net.minecraft.util.CommonColors
 import net.minecraft.util.ARGB
+import net.minecraft.world.phys.Vec3
+import net.minecraft.core.Vec3i
 import org.pkozak.PhantomShapesClient
 import org.pkozak.shape.*
 import org.pkozak.ui.IconButton
@@ -327,7 +327,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
         val y = yCoordsInput!!.text.toDouble()
         val z = zCoordsInput!!.text.toDouble()
 
-        val pos = Vec3d(x, y, z)
+        val pos = Vec3(x, y, z)
         val color = Color(redInput!!.text.toInt(), greenInput!!.text.toInt(), blueInput!!.text.toInt())
 
         // Create a shape with arbitrary properties as it then gets overwritten via the generator
@@ -416,7 +416,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
     }
 
     private fun onCoordinateChange() {
-        val vec = Vec3d(xCoordsInput!!.text.toDouble(), yCoordsInput!!.text.toDouble(), zCoordsInput!!.text.toDouble())
+        val vec = Vec3(xCoordsInput!!.text.toDouble(), yCoordsInput!!.text.toDouble(), zCoordsInput!!.text.toDouble())
         editedShape?.pos = vec
         editedShape?.shouldRerender = true
     }

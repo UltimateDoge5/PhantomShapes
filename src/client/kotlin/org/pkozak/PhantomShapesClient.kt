@@ -14,14 +14,14 @@ import net.minecraft.client.gl.ShaderProgramKeys
 import net.minecraft.client.gl.VertexBuffer
 import net.minecraft.client.render.Tessellator
 import net.minecraft.client.util.math.MatrixStack
-import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.RotationAxis
-import net.minecraft.util.math.Vec3d
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionResult
+import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.Vec3
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
 import org.pkozak.screen.ShapesScreen
@@ -42,7 +42,7 @@ object PhantomShapesClient : ClientModInitializer {
     var overwriteProtection = false
 
     private var shapes = mutableListOf<Shape>()
-    private var shapeBlockCache = mutableMapOf<String, List<Vec3d>>()
+    private var shapeBlockCache = mutableMapOf<String, List<Vec3>>()
 
     // Make two buffers, one for each draw mode
     private var quadVboMap = mutableMapOf<String, VertexBuffer>()
@@ -51,7 +51,7 @@ object PhantomShapesClient : ClientModInitializer {
     private const val POSITION_THRESHOLD: Double = 0.04 // Minimum distance change to trigger re-sort
     private const val ROTATION_THRESHOLD: Double = 0.5 // Minimum rotation angle change to trigger re-sort
 
-    private var lastCameraPosition: Vec3d? = null
+    private var lastCameraPosition: Vec3? = null
     private var lastCameraYaw = 0f
     private var lastCameraPitch = 0f
 
@@ -218,7 +218,7 @@ object PhantomShapesClient : ClientModInitializer {
             val tessellator = Tessellator.getInstance()
 
             // If the shape is not in the cache or a rerender is requested, generate the blocks
-            val blocks: List<Vec3d> = if (shapeBlockCache.containsKey(shape.name) && shape.shouldReorder) {
+            val blocks: List<Vec3> = if (shapeBlockCache.containsKey(shape.name) && shape.shouldReorder) {
                 shape.shouldReorder = false
                 shapeBlockCache[shape.name]!!
             } else {
@@ -291,19 +291,19 @@ object PhantomShapesClient : ClientModInitializer {
         }
     }
 
-    private fun needsResort(currentPos: Vec3d, currentYaw: Float, currentPitch: Float): Boolean {
+    private fun needsResort(currentPos: Vec3, currentYaw: Float, currentPitch: Float): Boolean {
         if (lastCameraPosition == null) {
             updateLastCameraState(currentPos, currentYaw, currentPitch)
             return false
         }
-        val distanceMoved = currentPos.distanceTo(lastCameraPosition)
+        val distanceMoved = currentPos.distanceTo(lastCameraPosition!!)
         val yawChange = abs((currentYaw - lastCameraYaw).toDouble()).toFloat()
         val pitchChange = abs((currentPitch - lastCameraPitch).toDouble()).toFloat()
 
         return distanceMoved > POSITION_THRESHOLD || yawChange > ROTATION_THRESHOLD || pitchChange > ROTATION_THRESHOLD
     }
 
-    private fun updateLastCameraState(position: Vec3d, yaw: Float, pitch: Float) {
+    private fun updateLastCameraState(position: Vec3, yaw: Float, pitch: Float) {
         this.lastCameraPosition = position
         this.lastCameraYaw = yaw
         this.lastCameraPitch = pitch

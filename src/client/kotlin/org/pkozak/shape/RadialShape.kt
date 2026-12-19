@@ -1,6 +1,6 @@
 package org.pkozak.shape
 
-import net.minecraft.util.math.Box
+import net.minecraft.world.phys.AABB
 
 abstract class RadialShape : Shape() {
     abstract var radius: Int
@@ -12,8 +12,8 @@ abstract class RadialShape : Shape() {
         return dx * dx + dz * dz <= r * r
     }
 
-    override fun getBoundingBox(): Box {
+    override fun getBoundingBox(): AABB {
         val r = radius + 1
-        return Box(pos.x - r, pos.y, pos.z - r, pos.x + r, pos.y + 1, pos.z + r)
+        return AABB(pos.x - r, pos.y, pos.z - r, pos.x + r, pos.y + 1, pos.z + r)
     }
 }

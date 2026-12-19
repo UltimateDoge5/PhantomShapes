@@ -3,7 +3,7 @@ package org.pkozak
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
 import org.joml.Vector3f
 
@@ -38,7 +38,7 @@ class Rotation() {
      * @param vec The point to rotate
      * @param origin The origin to rotate around
      */
-    fun rotatePoint(vec: Vec3d, origin: Vec3d): Vec3d {
+    fun rotatePoint(vec: Vec3, origin: Vec3): Vec3 {
         val result = Vector3f()
         val origin3f = Vector3f(origin.x.toFloat(), origin.y.toFloat(), origin.z.toFloat())
         val point = Vector3f(vec.x.toFloat(), vec.y.toFloat(), vec.z.toFloat()).sub(
@@ -46,7 +46,7 @@ class Rotation() {
         )
         rotationMatrix.transformPosition(point, result) // Transform point using the rotation matrix
         result.add(origin3f) // Add the origin back to the result so the shape is not at 0,0,0
-        return Vec3d(result.x.toDouble(), result.y.toDouble(), result.z.toDouble())
+        return Vec3(result.x.toDouble(), result.y.toDouble(), result.z.toDouble())
     }
 
     /**

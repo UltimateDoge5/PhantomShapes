@@ -3,7 +3,7 @@ package org.pkozak.shape
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import net.minecraft.util.math.Vec3d
+import net.minecraft.world.phys.Vec3
 import java.awt.Color
 import kotlin.math.cos
 import kotlin.math.max
@@ -13,15 +13,15 @@ import kotlin.math.sin
 class Torus(
     override var name: String,
     override var color: Color,
-    override var pos: Vec3d,
+    override var pos: Vec3,
     override var radius: Int,
     var minorRadius: Int
 ) : RadialShape() {
     override val type: ShapeType = ShapeType.TORUS
 
     // Based and adapted from https://electronut.in/rendering-a-torus-geometry-lighting-and-textures/
-    override fun generateBlocks(): MutableSet<Vec3d> {
-        val blocks = mutableSetOf<Vec3d>()
+    override fun generateBlocks(): MutableSet<Vec3> {
+        val blocks = mutableSetOf<Vec3>()
 
         // Scale the steps with the radius (steps into two variables for more efficient loops)
         val radialSteps = max(200, radius * 20)
@@ -34,7 +34,7 @@ class Torus(
                 val x = (radius + minorRadius * cos(v)) * cos(u)
                 val y = (radius + minorRadius * cos(v)) * sin(u)
                 val z = minorRadius * sin(v)
-                blocks.add(Vec3d(round(pos.x + x), round(pos.y + y), round(pos.z + z)))
+                blocks.add(Vec3(round(pos.x + x), round(pos.y + y), round(pos.z + z)))
             }
         }
 
