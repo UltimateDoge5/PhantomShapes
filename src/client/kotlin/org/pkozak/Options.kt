@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import net.minecraft.text.Text
+import net.minecraft.network.chat.Component
 import org.pkozak.util.SavedDataManager
 import org.pkozak.util.SavedDataManager.Companion.toSafeBoolean
 import org.pkozak.util.SavedDataManager.Companion.toSafeFloat
@@ -54,44 +54,44 @@ class Options {
         }
 
         renderShapesOption = Option.createBuilder<Boolean>()
-            .name(Text.translatable("options.phantomshapes.enable_render"))
-            .description(OptionDescription.of(Text.translatable("options.phantomshapes.enable_render.tooltip")))
+            .name(Component.translatable("options.phantomshapes.enable_render"))
+            .description(OptionDescription.of(Component.translatable("options.phantomshapes.enable_render.tooltip")))
             .binding(true, { renderShapes }, { renderShapes = it })
             .controller { opt -> BooleanControllerBuilder.create(opt).coloured(true) }.build()
 
         drawOnBlocksOption = Option.createBuilder<Boolean>()
-            .name(Text.translatable("options.phantomshapes.draw_on_blocks"))
-            .description(OptionDescription.of(Text.translatable("options.phantomshapes.draw_on_blocks.tooltip")))
+            .name(Component.translatable("options.phantomshapes.draw_on_blocks"))
+            .description(OptionDescription.of(Component.translatable("options.phantomshapes.draw_on_blocks.tooltip")))
             .binding(false, { drawOnBlocks }, { drawOnBlocks = it })
             .controller { opt -> BooleanControllerBuilder.create(opt).coloured(true) }.build()
 
-        drawModeOption = Option.createBuilder<DrawMode>().name(Text.translatable("options.phantomshapes.draw_mode"))
-            .description(OptionDescription.of(Text.translatable("options.phantomshapes.draw_mode.tooltip")))
+        drawModeOption = Option.createBuilder<DrawMode>().name(Component.translatable("options.phantomshapes.draw_mode"))
+            .description(OptionDescription.of(Component.translatable("options.phantomshapes.draw_mode.tooltip")))
             .binding(DrawMode.BOTH, { drawMode }, { drawMode = it })
             .controller { opt -> EnumControllerBuilder.create(opt).enumClass(DrawMode::class.java) }.build()
 
-        fillOpacityOption = Option.createBuilder<Float>().name(Text.translatable("options.phantomshapes.fill_opacity"))
-            .description(OptionDescription.of(Text.translatable("options.phantomshapes.fill_opacity.tooltip")))
+        fillOpacityOption = Option.createBuilder<Float>().name(Component.translatable("options.phantomshapes.fill_opacity"))
+            .description(OptionDescription.of(Component.translatable("options.phantomshapes.fill_opacity.tooltip")))
             .binding(0.4f, { fillOpacity }, { fillOpacity = it }).controller { opt ->
                 FloatSliderControllerBuilder.create(opt).range(0.0f, 1.0f).step(0.1f).formatValue {
-                    if (it == 0.0f) Text.of("Hidden") else Text.of((it * 100).toInt().toString() + "%")
+                    if (it == 0.0f) Component.literal("Hidden") else Component.literal((it * 100).toInt().toString() + "%")
                 }
             }.build()
 
         outlineOpacityOption =
-            Option.createBuilder<Float>().name(Text.translatable("options.phantomshapes.outline_opacity"))
-                .description(OptionDescription.of(Text.translatable("options.phantomshapes.outline_opacity.tooltip")))
+            Option.createBuilder<Float>().name(Component.translatable("options.phantomshapes.outline_opacity"))
+                .description(OptionDescription.of(Component.translatable("options.phantomshapes.outline_opacity.tooltip")))
                 .binding(0.7f, { outlineOpacity }, { outlineOpacity = it }).controller { opt ->
                     FloatSliderControllerBuilder.create(opt).range(0.0f, 1.0f).step(0.1f).formatValue {
-                        if (it == 0.0f) Text.of("Hidden") else Text.of((it * 100).toInt().toString() + "%")
+                        if (it == 0.0f) Component.literal("Hidden") else Component.literal((it * 100).toInt().toString() + "%")
                     }
                 }.build()
 
-        blockSizeOption = Option.createBuilder<Float>().name(Text.translatable("options.phantomshapes.block_size"))
-            .description(OptionDescription.of(Text.translatable("options.phantomshapes.block_size.tooltip")))
+        blockSizeOption = Option.createBuilder<Float>().name(Component.translatable("options.phantomshapes.block_size"))
+            .description(OptionDescription.of(Component.translatable("options.phantomshapes.block_size.tooltip")))
             .binding(0.7f, { blockSize }, { blockSize = it }).controller { opt ->
                 FloatSliderControllerBuilder.create(opt).range(0.1f, 1.0f).step(0.1f).formatValue {
-                    Text.of((it * 100).toInt().toString() + "% of a block")
+                    Component.literal((it * 100).toInt().toString() + "% of a block")
                 }
             }.build()
     }

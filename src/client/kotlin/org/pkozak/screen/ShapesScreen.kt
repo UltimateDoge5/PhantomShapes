@@ -4,10 +4,10 @@ import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.screen.Screen
 import net.minecraft.client.gui.tooltip.Tooltip
 import net.minecraft.client.gui.widget.*
-import net.minecraft.screen.ScreenTexts
-import net.minecraft.text.Text
-import net.minecraft.util.Colors
-import net.minecraft.util.math.ColorHelper
+import net.minecraft.network.chat.CommonComponents
+import net.minecraft.network.chat.Component
+import net.minecraft.util.CommonColors
+import net.minecraft.util.ARGB
 import org.joml.Vector4i
 import org.pkozak.PhantomShapesClient
 import org.pkozak.shape.Shape
@@ -18,7 +18,7 @@ import org.pkozak.util.SavedDataManager
 import java.awt.Color
 
 class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList<Shape>) :
-    Screen(Text.literal("Shapes manager")) {
+    Screen(Component.literal("Shapes manager")) {
     private var addShapeBtn: ButtonWidget? = null
     private var closeBtn: ButtonWidget? = null
     private var grid: GridWidget = GridWidget().setColumnSpacing(10).setRowSpacing(8)
@@ -29,16 +29,16 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         initGrid()
 
         addShapeBtn =
-            ButtonWidget.builder(Text.literal("New shape")) { client?.setScreen(ShapeEditorScreen(this, null)) }
+            ButtonWidget.builder(Component.literal("New shape")) { client?.setScreen(ShapeEditorScreen(this, null)) }
                 .dimensions(width / 2 - 205, height - 40, 200, 20)
-                .tooltip(Tooltip.of(Text.literal("Create a new phantom shape"))).build()
+                .tooltip(Tooltip.of(Component.literal("Create a new phantom shape"))).build()
         closeBtn =
-            ButtonWidget.builder(ScreenTexts.DONE) { close() }.dimensions(width / 2 + 5, height - 40, 200, 20).build()
+            ButtonWidget.builder(CommonComponents.GUI_DONE) { close() }.dimensions(width / 2 + 5, height - 40, 200, 20).build()
 
-        val settingsBtn = ButtonWidget.Builder(Text.literal("Settings")) {
+        val settingsBtn = ButtonWidget.Builder(Component.literal("Settings")) {
             client?.setScreen(SettingsScreen.generateScreen(this))
         }
-            .tooltip(Tooltip.of(Text.of("Settings of the mod")))
+            .tooltip(Tooltip.of(Component.literal("Settings of the mod")))
             .dimensions(width - 85, 5, 80, 20)
             .build()
 
@@ -61,13 +61,13 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
 
         // Add the header row
         adder = grid.createAdder(8)
-        adder.add(TextWidget(Text.of(""), this.textRenderer)) // We need an empty space for the visibility toggle
-        adder.add(TextWidget(Text.of("Name"), this.textRenderer))
-        adder.add(TextWidget(Text.of("Type"), this.textRenderer))
-        adder.add(TextWidget(Text.of("Color"), this.textRenderer))
-        adder.add(TextWidget(Text.of("Position"), this.textRenderer))
-        adder.add(TextWidget(Text.of("Blocks"), this.textRenderer))
-        adder.add(TextWidget(Text.of("Actions"), this.textRenderer), 2)
+        adder.add(TextWidget(Component.literal(""), this.textRenderer)) // We need an empty space for the visibility toggle
+        adder.add(TextWidget(Component.literal("Name"), this.textRenderer))
+        adder.add(TextWidget(Component.literal("Type"), this.textRenderer))
+        adder.add(TextWidget(Component.literal("Color"), this.textRenderer))
+        adder.add(TextWidget(Component.literal("Position"), this.textRenderer))
+        adder.add(TextWidget(Component.literal("Blocks"), this.textRenderer))
+        adder.add(TextWidget(Component.literal("Actions"), this.textRenderer), 2)
 
         // Add all shapes to the grid
         shapes.forEach { addShapeRow(it) }
@@ -118,30 +118,30 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         val toggleButton = IconButton.Builder {
             shape.toggleVisibility()
             it.icon = if (shape.enabled) Icons.VISIBLE_ICON else Icons.INVISIBLE_ICON
-        }.size(24, 20).tooltip(Tooltip.of(Text.of("Toggle visibility"))).icon(icon).build()
+        }.size(24, 20).tooltip(Tooltip.of(Component.literal("Toggle visibility"))).icon(icon).build()
         adder.add(toggleButton)
 
-        val nameWidget = TextWidget(Text.of(shape.name), this.textRenderer)
+        val nameWidget = TextWidget(Component.literal(shape.name), this.textRenderer)
         nameWidget.height = 22 // We need to set the height manually, otherwise the text will be not centered vertically
         adder.add(nameWidget)
 
         adder.add(IconWidget.create(18, 18, shape.getIcon()))
         adder.add(ColorSquare(shape.color))
 
-        val posWidget = TextWidget(Text.of("${shape.pos.x}, ${shape.pos.y}, ${shape.pos.z}"), this.textRenderer)
+        val posWidget = TextWidget(Component.literal("${shape.pos.x}, ${shape.pos.y}, ${shape.pos.z}"), this.textRenderer)
         posWidget.height = 22
         adder.add(posWidget)
 
         val blockAmount = if (shape.blockAmount == -1) "Unknown" else shape.blockAmount.toString()
-        val blockAmountWidget = TextWidget(Text.of(blockAmount), this.textRenderer)
+        val blockAmountWidget = TextWidget(Component.literal(blockAmount), this.textRenderer)
         blockAmountWidget.height = 22
         adder.add(blockAmountWidget)
 
-        adder.add(ButtonWidget.builder(Text.literal("Edit")) {
+        adder.add(ButtonWidget.builder(Component.literal("Edit")) {
             client?.setScreen(ShapeEditorScreen(this, shape))
         }.size(50, 20).build())
 
-        adder.add(ButtonWidget.builder(Text.literal("Delete").withColor(Colors.LIGHT_RED)) {
+        adder.add(ButtonWidget.builder(Component.literal("Delete").withColor(CommonColors.SOFT_RED)) {
             removeShape(shape)
         }.size(50, 20).build())
     }
@@ -157,7 +157,7 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
                     rowsBgCords[i].y,
                     rowsBgCords[i].z,
                     rowsBgCords[i].w,
-                    ColorHelper.getArgb(32, 0, 0, 0)
+                    ARGB.color(32, 0, 0, 0)
                 )
             } else {
                 context.fill(
@@ -165,7 +165,7 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
                     rowsBgCords[i].y,
                     rowsBgCords[i].z,
                     rowsBgCords[i].w,
-                    ColorHelper.getArgb(64, 0, 0, 0)
+                    ARGB.color(64, 0, 0, 0)
                 )
             }
         }
@@ -173,7 +173,7 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         if (PhantomShapesClient.overwriteProtection) {
             context.drawCenteredTextWithShadow(
                 textRenderer,
-                Text.of("There were problems while loading shapes file. Any changes won't be saved!"),
+                Component.literal("There were problems while loading shapes file. Any changes won't be saved!"),
                 width / 2,
                 height - 60,
                 0xff5555

@@ -6,7 +6,7 @@ import net.minecraft.client.gui.tooltip.Tooltip
 import net.minecraft.client.gui.widget.ClickableWidget
 import net.minecraft.client.gui.widget.TextFieldWidget
 import net.minecraft.client.util.InputUtil
-import net.minecraft.text.Text
+import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 import java.util.function.Consumer
 import kotlin.math.min
@@ -24,7 +24,7 @@ import kotlin.math.min
  * @see net.minecraft.client.gui.widget.TextFieldWidget
  */
 class ShapePropertyInput(textRenderer: TextRenderer, private val placeholder: String, value: String) : ShapeInput,
-    TextFieldWidget(textRenderer, 50, 20, Text.of(value)) {
+    TextFieldWidget(textRenderer, 50, 20, Component.literal(value)) {
     constructor(textRenderer: TextRenderer, label: String, value: String, constraints: Constraint) : this(
         textRenderer,
         label,
@@ -47,20 +47,20 @@ class ShapePropertyInput(textRenderer: TextRenderer, private val placeholder: St
         set(value) {
             field = value
             if (label === null || label !== placeholder) {
-                super.tooltip = Tooltip.of(Text.of(placeholder))
+                super.tooltip = Tooltip.of(Component.literal(placeholder))
             }
         }
 
     var tooltip: String? = placeholder
         set(value) {
             field = value
-            super.tooltip = Tooltip.of(Text.of(value))
+            super.tooltip = Tooltip.of(Component.literal(value))
         }
 
     var constraints: Constraint? = Constraint(1, null)
 
     init {
-        val text = Text.of(placeholder)
+        val text = Component.literal(placeholder)
         super.setPlaceholder(text)
     }
 

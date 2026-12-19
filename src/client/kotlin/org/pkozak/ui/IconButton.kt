@@ -5,12 +5,12 @@ import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder
 import net.minecraft.client.gui.tooltip.Tooltip
 import net.minecraft.client.gui.widget.PressableWidget
 import net.minecraft.client.render.RenderLayer
-import net.minecraft.text.Text
+import net.minecraft.network.chat.Component
 import net.minecraft.util.Identifier
 
 class IconButton(
     x: Int, y: Int, width: Int, height: Int, var icon: Identifier?, private var iconPressAction: (IconButton) -> Unit
-) : PressableWidget(x, y, width, height, Text.of("")) {
+) : PressableWidget(x, y, width, height, Component.literal("")) {
     override fun renderWidget(context: DrawContext?, mouseX: Int, mouseY: Int, delta: Float) {
         super.renderWidget(context, mouseX, mouseY, delta)
         if (icon != null) {

@@ -4,7 +4,7 @@ import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder
 import net.minecraft.client.gui.screen.narration.NarrationPart
 import net.minecraft.client.gui.tooltip.Tooltip
 import net.minecraft.client.gui.widget.PressableWidget
-import net.minecraft.text.Text
+import net.minecraft.network.chat.Component
 import java.util.function.Consumer
 
 /**
@@ -17,7 +17,7 @@ import java.util.function.Consumer
  * @see net.minecraft.client.gui.widget.CyclingButtonWidget
  */
 class ShapeRotationInput(private val axis: Axis, private val showLabel: Boolean) : ShapeInput,
-    PressableWidget(0, 0, 50, 20, Text.of("0 deg")) {
+    PressableWidget(0, 0, 50, 20, Component.literal("0 deg")) {
     private val texts = arrayOf("0 deg", "90 deg", "180 deg", "270 deg")
     private val degrees = arrayOf(0, 90, 180, 270)
     private var listener: Consumer<String>? = null
@@ -50,16 +50,16 @@ class ShapeRotationInput(private val axis: Axis, private val showLabel: Boolean)
     override fun appendClickableNarrations(builder: NarrationMessageBuilder) {
         builder.put(NarrationPart.TITLE, this.narrationMessage)
         if (this.active) {
-            val text = Text.of("Rotation of $axis axis by ${degrees[degreeIndex]} degrees")
+            val text = Component.literal("Rotation of $axis axis by ${degrees[degreeIndex]} degrees")
             if (this.isFocused) {
                 builder.put(
                     NarrationPart.USAGE,
-                    Text.translatable("narration.cycle_button.usage.focused", *arrayOf<Any>(text))
+                    Component.translatable("narration.cycle_button.usage.focused", *arrayOf<Any>(text))
                 )
             } else {
                 builder.put(
                     NarrationPart.USAGE,
-                    Text.translatable("narration.cycle_button.usage.hovered", *arrayOf<Any>(text))
+                    Component.translatable("narration.cycle_button.usage.hovered", *arrayOf<Any>(text))
                 )
             }
         }
@@ -88,8 +88,8 @@ class ShapeRotationInput(private val axis: Axis, private val showLabel: Boolean)
     }
 
     private fun refreshTooltip() {
-        message = Text.of(texts[degreeIndex])
-        tooltip = Tooltip.of(Text.of("Rotation of $axis axis by ${degrees[degreeIndex]} degrees"))
+        message = Component.literal(texts[degreeIndex])
+        tooltip = Tooltip.of(Component.literal("Rotation of $axis axis by ${degrees[degreeIndex]} degrees"))
     }
 
     enum class Axis {

@@ -17,11 +17,11 @@ import net.minecraft.client.option.KeyBinding
 import net.minecraft.client.render.Tessellator
 import net.minecraft.client.util.InputUtil
 import net.minecraft.client.util.math.MatrixStack
-import net.minecraft.text.Text
 import net.minecraft.util.ActionResult
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.RotationAxis
 import net.minecraft.util.math.Vec3d
+import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
 import org.pkozak.screen.ShapesScreen
@@ -187,7 +187,7 @@ object PhantomShapesClient : ClientModInitializer {
             while (toggleRenderKeyBinding.wasPressed()) {
                 options.renderShapes = !options.renderShapes
                 client.player?.sendMessage(
-                    Text.literal(
+                    Component.literal(
                         if (options.renderShapes) "Shapes are now visible"
                         else "Shapes are now hidden"
                     ), true
@@ -197,7 +197,7 @@ object PhantomShapesClient : ClientModInitializer {
             while (rerenderShapesKeyBinding.wasPressed()) {
                 rerenderAllShapes()
                 client.player?.sendMessage(
-                    Text.literal("Re-rendered all shapes"), true
+                    Component.literal("Re-rendered all shapes"), true
                 )
             }
         })

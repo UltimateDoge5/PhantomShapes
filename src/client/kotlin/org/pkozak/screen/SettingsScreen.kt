@@ -5,7 +5,7 @@ import dev.isxander.yacl3.api.OptionDescription
 import dev.isxander.yacl3.api.OptionGroup
 import dev.isxander.yacl3.api.YetAnotherConfigLib
 import net.minecraft.client.gui.screen.Screen
-import net.minecraft.text.Text
+import net.minecraft.network.chat.Component
 import org.pkozak.PhantomShapesClient
 import org.pkozak.PhantomShapesClient.options
 
@@ -13,22 +13,22 @@ class SettingsScreen {
     companion object {
         fun generateScreen(parent: Screen): Screen {
             return YetAnotherConfigLib.createBuilder()
-                .title(Text.literal("Options for Phantom Shapes"))
+                .title(Component.literal("Options for Phantom Shapes"))
                 .category(
                     ConfigCategory.createBuilder()
-                        .name(Text.literal("Options"))
+                        .name(Component.literal("Options"))
                         .group(
                             OptionGroup.createBuilder()
-                                .name(Text.literal("General"))
-                                .description(OptionDescription.of(Text.literal("General options for Phantom Shapes")))
+                                .name(Component.literal("General"))
+                                .description(OptionDescription.of(Component.literal("General options for Phantom Shapes")))
                                 .option(options.renderShapesOption!!)
                                 .option(options.drawOnBlocksOption!!)
                                 .build()
                         )
                         .group(
                             OptionGroup.createBuilder()
-                                .name(Text.literal("Visuals"))
-                                .description(OptionDescription.of(Text.literal("Change the appearance of the phantom blocks")))
+                                .name(Component.literal("Visuals"))
+                                .description(OptionDescription.of(Component.literal("Change the appearance of the phantom blocks")))
                                 .option(options.drawModeOption!!)
                                 .option(options.fillOpacityOption!!)
                                 .option(options.outlineOpacityOption!!)
