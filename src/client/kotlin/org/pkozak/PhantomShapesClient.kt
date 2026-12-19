@@ -1,20 +1,14 @@
 package org.pkozak
 
-import com.mojang.blaze3d.systems.RenderSystem
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
-import net.minecraft.client.gl.ShaderProgramKeys
-import net.minecraft.client.gl.VertexBuffer
-import net.minecraft.client.render.Tessellator
-import net.minecraft.client.util.math.MatrixStack
-import net.minecraft.util.math.RotationAxis
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import com.mojang.blaze3d.platform.InputConstants
@@ -23,7 +17,6 @@ import net.minecraft.world.InteractionResult
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
 import org.lwjgl.glfw.GLFW
-import org.lwjgl.opengl.GL11
 import org.pkozak.screen.ShapesScreen
 import org.pkozak.shape.Shape
 import org.pkozak.util.RenderUtil
@@ -43,10 +36,6 @@ object PhantomShapesClient : ClientModInitializer {
 
     private var shapes = mutableListOf<Shape>()
     private var shapeBlockCache = mutableMapOf<String, List<Vec3>>()
-
-    // Make two buffers, one for each draw mode
-    private var quadVboMap = mutableMapOf<String, VertexBuffer>()
-    private var outlineVboMap = mutableMapOf<String, VertexBuffer>()
 
     private const val POSITION_THRESHOLD: Double = 0.04 // Minimum distance change to trigger re-sort
     private const val ROTATION_THRESHOLD: Double = 0.5 // Minimum rotation angle change to trigger re-sort
@@ -80,12 +69,12 @@ object PhantomShapesClient : ClientModInitializer {
     )
 
     override fun onInitializeClient() {
-        WorldRenderEvents.END.register { context ->
+        LevelRenderEvents.COLLECT_SUBMITS.register { context ->
             if (!options.renderShapes) return@register
 
-            val camera = context.camera()
+            val camera = context.levelState().cameraRenderState
 
-            if (options.drawMode != Options.DrawMode.EDGES && needsResort(camera.pos, camera.yaw, camera.pitch)) {
+            if (options.drawMode != Options.DrawMode.EDGES && needsResort(camera.pos, camera.yRot, camera.xRot)) {
                 // Sort shapes from farthest to nearest to ensure correct rendering order to retain correct transparency
                 // when looking through multiple shapes
                 shapes.sortWith { shape1, shape2 ->
@@ -94,7 +83,7 @@ object PhantomShapesClient : ClientModInitializer {
                     dist2.compareTo(dist1)
                 }
 
-                val frustum = context.frustum()!!
+                val frustum = camera.cullFrustum
                 for (shape in shapes) {
                     val distance = shape.pos.distanceTo(camera.pos)
                     val renderDistance = Minecraft.getInstance().options.viewDistance.value * 16
@@ -108,16 +97,8 @@ object PhantomShapesClient : ClientModInitializer {
                 }
             }
 
-            context.matrixStack()!!.push()
-            RenderSystem.enableBlend()
-            RenderSystem.enableCull()
-            RenderSystem.depthMask(true)
-            RenderSystem.enableDepthTest()
-            RenderSystem.depthFunc(GL11.GL_LEQUAL)
-            RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR)
-
             for (shape in shapes) {
-                val distance = shape.pos.distanceTo(context.camera().pos)
+                val distance = shape.pos.distanceTo(camera.pos)
                 val renderDistance = Minecraft.getInstance().options.viewDistance.value * 16
 
                 // Skip rendering if the shape is disabled or too far away
@@ -125,11 +106,7 @@ object PhantomShapesClient : ClientModInitializer {
                 renderShape(context, shape)
             }
 
-            updateLastCameraState(camera.pos, camera.yaw, camera.pitch)
-
-            RenderSystem.disableBlend()
-            RenderSystem.disableDepthTest()
-            context.matrixStack()!!.pop()
+            updateLastCameraState(camera.pos, camera.yRot, camera.xRot)
         }
 
         // Listen for block break events to update rendered shape blocks
@@ -161,8 +138,6 @@ object PhantomShapesClient : ClientModInitializer {
 
         ServerLevelEvents.UNLOAD.register(ServerLevelEvents.Unload { _, _ ->
             logger.info("Unloading shapes and buffers")
-            quadVboMap.clear()
-            outlineVboMap.clear()
             shapes.clear()
             shapeBlockCache.clear()
             overwriteProtection = false
@@ -171,8 +146,6 @@ object PhantomShapesClient : ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register(ClientPlayConnectionEvents.Disconnect { _, _ ->
             logger.info("Disconnected from server, clearing shapes and buffers")
-            quadVboMap.clear()
-            outlineVboMap.clear()
             shapes.clear()
             shapeBlockCache.clear()
             overwriteProtection = false
@@ -203,25 +176,11 @@ object PhantomShapesClient : ClientModInitializer {
         })
     }
 
-    private fun renderShape(context: WorldRenderContext, shape: Shape) {
-        val camera = context.camera()
-        val transformedPosition = shape.pos.subtract(camera.pos)
-
-        val matrixStack = MatrixStack()
-        matrixStack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.pitch))
-        matrixStack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(camera.yaw + 180.0f))
-        matrixStack.translate(transformedPosition.x, transformedPosition.y, transformedPosition.z)
+    private fun renderShape(context: LevelRenderContext, shape: Shape) {
+        val camera = context.levelState().cameraRenderState
 
         // If the shape is not in the cache or a rerender is requested, generate the blocks
-        if (shape.shouldRerender || shape.shouldReorder) {
-            val positionMatrix = context.matrixStack()!!.peek().positionMatrix
-            val tessellator = Tessellator.getInstance()
-
-            // If the shape is not in the cache or a rerender is requested, generate the blocks
-            val blocks: List<Vec3> = if (shapeBlockCache.containsKey(shape.name) && shape.shouldReorder) {
-                shape.shouldReorder = false
-                shapeBlockCache[shape.name]!!
-            } else {
+        val blocks: List<Vec3> = (if (shape.shouldRerender || !shapeBlockCache.containsKey(shape.name)) {
                 var blockList = shape.generateTransformedBlocks().toList()
 
                 // No need for this to happen while reordering, only way for this to change is a block placement/breakage
@@ -236,59 +195,32 @@ object PhantomShapesClient : ClientModInitializer {
 
                 shapeBlockCache[shape.name] = blockList
                 blockList
-            }.sortedBy { it.squaredDistanceTo(camera.pos) } // Sort the blocks by distance to the camera
+            } else {
+                shapeBlockCache[shape.name]!!
+            }).sortedBy { it.squaredDistanceTo(camera.pos) } // Sort the blocks by distance to the camera
 
+        shape.blockAmount = blocks.size
+        val poseStack = context.poseStack()
+        poseStack.pushPose()
+        poseStack.translate(shape.pos.subtract(camera.pos))
 
-            shape.blockAmount = blocks.size
-
-            // Build outlines for each block
-            if (options.drawMode != Options.DrawMode.FACES && !shape.shouldReorder) {
-                RenderUtil.populateShapeBuffer(
-                    tessellator,
-                    positionMatrix,
-                    Options.DrawMode.EDGES,
-                    blocks,
-                    shape,
-                    outlineVboMap,
-                )
-            }
-
-            if (options.drawMode != Options.DrawMode.EDGES) {
-                RenderUtil.populateShapeBuffer(
-                    tessellator,
-                    positionMatrix,
-                    Options.DrawMode.FACES,
-                    blocks,
-                    shape,
-                    quadVboMap,
-                )
-            }
-
-            shape.shouldRerender = false
-        }
-
-        val positionMatrix = matrixStack.peek().positionMatrix
-
-        if (options.drawMode != Options.DrawMode.EDGES && quadVboMap[shape.name] != null) {
-            quadVboMap[shape.name]!!.bind()
-            quadVboMap[shape.name]!!.draw(
-                positionMatrix,
-                RenderSystem.getProjectionMatrix(),
-                RenderSystem.getShader()
+        // Submit outlines for each block
+        if (options.drawMode != Options.DrawMode.FACES) {
+            RenderUtil.submitShape(
+                context.submitNodeCollector(), poseStack, Options.DrawMode.EDGES, blocks, shape
             )
-            VertexBuffer.unbind()
         }
 
-        if (options.drawMode != Options.DrawMode.FACES && outlineVboMap[shape.name] != null) {
-            val outlineVbo = outlineVboMap[shape.name]!!
-            outlineVbo.bind()
-            outlineVbo.draw(
-                positionMatrix,
-                RenderSystem.getProjectionMatrix(),
-                RenderSystem.getShader()
+        // Submit faces for each block
+        if (options.drawMode != Options.DrawMode.EDGES) {
+            RenderUtil.submitShape(
+                context.submitNodeCollector(), poseStack, Options.DrawMode.FACES, blocks, shape
             )
-            VertexBuffer.unbind()
         }
+
+        poseStack.popPose()
+        shape.shouldRerender = false
+        shape.shouldReorder = false
     }
 
     private fun needsResort(currentPos: Vec3, currentYaw: Float, currentPitch: Float): Boolean {
@@ -319,8 +251,6 @@ object PhantomShapesClient : ClientModInitializer {
     /** Get rid of unused buffers when shape's name got changed */
     fun cleanupBuffers() {
         val shapeNames = shapes.map { it.name }
-        quadVboMap.keys.removeIf { it !in shapeNames }
-        outlineVboMap.keys.removeIf { it !in shapeNames }
         shapeBlockCache.keys.removeIf { it !in shapeNames }
     }
 
