@@ -1,7 +1,6 @@
 package org.pkozak.shape
 
 import kotlinx.serialization.json.JsonObject
-import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.minecraft.core.Vec3i
 import org.pkozak.Rotation
@@ -16,7 +15,6 @@ abstract class Shape {
     var enabled = true
     var rotation = Rotation(0, 0, 0) // Every shape has a rotation, even if it's not used
     var shouldRerender = true
-    var shouldReorder = false
     var blockAmount = -1 // -1 means unknown - the amount wasn't calculated yet
 
     abstract fun generateBlocks(): MutableSet<Vec3>
@@ -37,8 +35,6 @@ abstract class Shape {
     }
 
     abstract fun isInRange(x: Int, z: Int): Boolean
-
-    abstract fun getBoundingBox(): AABB
 
     fun toggleVisibility() {
         enabled = !enabled

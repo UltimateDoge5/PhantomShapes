@@ -1,7 +1,6 @@
 package org.pkozak.shape
 
 import kotlinx.serialization.json.*
-import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.minecraft.core.Vec3i
 import java.awt.Color
@@ -29,10 +28,6 @@ class Cube(
 
     override fun isInRange(x: Int, z: Int): Boolean {
         return x >= pos.x && x <= pos.x + dimensions.x && z >= pos.z && z <= pos.z + dimensions.z
-    }
-
-    override fun getBoundingBox(): AABB {
-        return AABB(pos.x, pos.y, pos.z, pos.x + dimensions.x, pos.y + dimensions.y, pos.z + dimensions.z)
     }
 
     override fun toJsonObject(): JsonObject {

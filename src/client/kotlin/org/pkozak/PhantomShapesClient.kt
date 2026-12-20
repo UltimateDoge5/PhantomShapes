@@ -16,15 +16,15 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionResult
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
-import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.AABB
 import org.lwjgl.glfw.GLFW
 import org.pkozak.screen.ShapesScreen
 import org.pkozak.shape.Shape
 import org.pkozak.util.RenderUtil
 import org.pkozak.util.SavedDataManager
+import org.pkozak.util.ShapeMesh
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import kotlin.math.abs
 
 
 object PhantomShapesClient : ClientModInitializer {
@@ -36,15 +36,8 @@ object PhantomShapesClient : ClientModInitializer {
     var overwriteProtection = false
 
     private var shapes = mutableListOf<Shape>()
-    private var shapeBlockCache = mutableMapOf<String, List<Vec3>>()
+    private var meshCache = mutableMapOf<String, ShapeMesh>()
 
-    private const val POSITION_THRESHOLD: Double = 0.04 // Minimum distance change to trigger re-sort
-    private const val ROTATION_THRESHOLD: Double = 0.5 // Minimum rotation angle change to trigger re-sort
-
-    private var lastCameraPosition: Vec3? = null
-    private var lastCameraYaw = 0f
-    private var lastCameraPitch = 0f
-    
     private val category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("phantomshapes", "controls"))
 
     private var menuKeyBinding = KeyMappingHelper.registerKeyMapping(
@@ -77,39 +70,18 @@ object PhantomShapesClient : ClientModInitializer {
 
             val camera = context.levelState().cameraRenderState
 
-            if (options.drawMode != Options.DrawMode.EDGES && needsResort(camera.pos, camera.yRot, camera.xRot)) {
+            if (options.drawMode != Options.DrawMode.EDGES) {
                 // Sort shapes from farthest to nearest to ensure correct rendering order to retain correct transparency
                 // when looking through multiple shapes
-                shapes.sortWith { shape1, shape2 ->
-                    val dist1: Double = shape1.pos.distanceTo(camera.pos)
-                    val dist2: Double = shape2.pos.distanceTo(camera.pos)
-                    dist2.compareTo(dist1)
-                }
-
-                val frustum = camera.cullFrustum
-                for (shape in shapes) {
-                    val distance = shape.pos.distanceTo(camera.pos)
-                    val renderDistance = Minecraft.getInstance().options.renderDistance().get() * 16
-
-                    // Skip rendering if the shape is disabled or too far away
-                    if (!shape.enabled || distance > renderDistance) continue
-
-                    // Check if the shape is visible in the frustum
-                    if (!frustum.isVisible(shape.getBoundingBox())) continue
-                    shape.shouldReorder = true
-                }
+                shapes.sortByDescending { it.pos.distanceToSqr(camera.pos) }
             }
 
+            val renderDistance = client.options.renderDistance().get() * 16
             for (shape in shapes) {
-                val distance = shape.pos.distanceTo(camera.pos)
-                val renderDistance = Minecraft.getInstance().options.renderDistance().get() * 16
-
                 // Skip rendering if the shape is disabled or too far away
-                if (!shape.enabled || distance > renderDistance) continue
+                if (!shape.enabled || shape.pos.distanceTo(camera.pos) > renderDistance) continue
                 renderShape(context, shape)
             }
-
-            updateLastCameraState(camera.pos, camera.yRot, camera.xRot)
         }
 
         // Listen for block break events to update rendered shape blocks
@@ -142,7 +114,7 @@ object PhantomShapesClient : ClientModInitializer {
         ServerLevelEvents.UNLOAD.register(ServerLevelEvents.Unload { _, _ ->
             logger.info("Unloading shapes and buffers")
             shapes.clear()
-            shapeBlockCache.clear()
+            meshCache.clear()
             overwriteProtection = false
             loaded = false
         })
@@ -150,7 +122,7 @@ object PhantomShapesClient : ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register(ClientPlayConnectionEvents.Disconnect { _, _ ->
             logger.info("Disconnected from server, clearing shapes and buffers")
             shapes.clear()
-            shapeBlockCache.clear()
+            meshCache.clear()
             overwriteProtection = false
             loaded = false
         })
@@ -182,66 +154,54 @@ object PhantomShapesClient : ClientModInitializer {
     private fun renderShape(context: LevelRenderContext, shape: Shape) {
         val camera = context.levelState().cameraRenderState
 
-        // If the shape is not in the cache or a rerender is requested, generate the blocks
-        val blocks: List<Vec3> = (if (shape.shouldRerender || !shapeBlockCache.containsKey(shape.name)) {
-                var blockList = shape.generateTransformedBlocks().toList()
+        var mesh = meshCache[shape.name]
+        if (shape.shouldRerender || mesh == null || mesh.blockSize != options.blockSize) {
+            mesh = buildMesh(shape)
+            meshCache[shape.name] = mesh
+            shape.shouldRerender = false
+        }
 
-                // No need for this to happen while reordering, only way for this to change is a block placement/breakage
-                // Such events trigger a re-render
-                if (!options.drawOnBlocks) {
-                    blockList = blockList.filter { block ->
-                        val blockPos = BlockPos(block.x.toInt(), block.y.toInt(), block.z.toInt())
-                        val blockState = client.level?.getBlockState(blockPos) ?: return@filter false
-                        blockState.isAir || blockState.canBeReplaced()
-                    }
-                }
+        if (mesh.quadCount == 0) {
+            logger.debug("Shape ${shape.name} passed no blocks to render")
+            return
+        }
 
-                shapeBlockCache[shape.name] = blockList
-                blockList
-            } else {
-                shapeBlockCache[shape.name]!!
-            }).sortedBy { it.distanceToSqr(camera.pos) } // Sort the blocks by distance to the camera
+        val b = mesh.bounds
+        val pos = shape.pos
+        if (!camera.cullFrustum.isVisible(AABB(pos.x + b[0], pos.y + b[1], pos.z + b[2], pos.x + b[3], pos.y + b[4], pos.z + b[5]))) return
 
-        shape.blockAmount = blocks.size
+        val relativeCamera = camera.pos.subtract(pos)
+        if (options.drawMode != Options.DrawMode.EDGES) {
+            mesh.sortIfMoved(relativeCamera.x, relativeCamera.y, relativeCamera.z)
+        }
+
         val poseStack = context.poseStack()
         poseStack.pushPose()
-        poseStack.translate(shape.pos.subtract(camera.pos))
-
-        // Submit outlines for each block
-        if (options.drawMode != Options.DrawMode.FACES) {
-            RenderUtil.submitShape(
-                context.submitNodeCollector(), poseStack, Options.DrawMode.EDGES, blocks, shape
-            )
-        }
-
-        // Submit faces for each block
-        if (options.drawMode != Options.DrawMode.EDGES) {
-            RenderUtil.submitShape(
-                context.submitNodeCollector(), poseStack, Options.DrawMode.FACES, blocks, shape
-            )
-        }
-
+        poseStack.translate(relativeCamera.reverse())
+        RenderUtil.submitShape(context.submitNodeCollector(), poseStack, mesh, shape)
         poseStack.popPose()
-        shape.shouldRerender = false
-        shape.shouldReorder = false
     }
 
-    private fun needsResort(currentPos: Vec3, currentYaw: Float, currentPitch: Float): Boolean {
-        if (lastCameraPosition == null) {
-            updateLastCameraState(currentPos, currentYaw, currentPitch)
-            return false
+    private fun buildMesh(shape: Shape): ShapeMesh {
+        var blocks = shape.generateTransformedBlocks().toList()
+
+        // Only a block placement/breakage changes this, and such events trigger a re-render
+        if (!options.drawOnBlocks) {
+            blocks = blocks.filter { block ->
+                val blockPos = BlockPos(block.x.toInt(), block.y.toInt(), block.z.toInt())
+                val blockState = client.level?.getBlockState(blockPos) ?: return@filter false
+                blockState.isAir || blockState.canBeReplaced()
+            }
         }
-        val distanceMoved = currentPos.distanceTo(lastCameraPosition!!)
-        val yawChange = abs((currentYaw - lastCameraYaw).toDouble()).toFloat()
-        val pitchChange = abs((currentPitch - lastCameraPitch).toDouble()).toFloat()
+        shape.blockAmount = blocks.size
 
-        return distanceMoved > POSITION_THRESHOLD || yawChange > ROTATION_THRESHOLD || pitchChange > ROTATION_THRESHOLD
-    }
-
-    private fun updateLastCameraState(position: Vec3, yaw: Float, pitch: Float) {
-        this.lastCameraPosition = position
-        this.lastCameraYaw = yaw
-        this.lastCameraPitch = pitch
+        val coords = DoubleArray(blocks.size * 3)
+        blocks.forEachIndexed { i, block ->
+            coords[i * 3] = block.x - shape.pos.x
+            coords[i * 3 + 1] = block.y - shape.pos.y
+            coords[i * 3 + 2] = block.z - shape.pos.z
+        }
+        return ShapeMesh.build(coords, options.blockSize)
     }
 
     fun rerenderAllShapes() {
@@ -254,7 +214,7 @@ object PhantomShapesClient : ClientModInitializer {
     /** Get rid of unused buffers when shape's name got changed */
     fun cleanupBuffers() {
         val shapeNames = shapes.map { it.name }
-        shapeBlockCache.keys.removeIf { it !in shapeNames }
+        meshCache.keys.removeIf { it !in shapeNames }
     }
 
     private fun loadShapes() {
