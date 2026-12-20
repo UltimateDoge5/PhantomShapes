@@ -1,5 +1,5 @@
 {
-  "category.phantomshapes.controls": "Phantom Shapes",
+  "key.category.phantomshapes.controls": "Phantom Shapes",
   "key.phantomshapes.menu": "Shape menu",
   "key.phantomshapes.toggle_render": "Toggle shape rendering",
   "key.phantomshapes.rerender_shapes": "Rerender all shapes",

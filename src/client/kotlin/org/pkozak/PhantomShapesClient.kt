@@ -15,6 +15,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.network.chat.Component
 import net.minecraft.world.InteractionResult
 import net.minecraft.core.BlockPos
+import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.Vec3
 import org.lwjgl.glfw.GLFW
 import org.pkozak.screen.ShapesScreen
@@ -43,10 +44,12 @@ object PhantomShapesClient : ClientModInitializer {
     private var lastCameraPosition: Vec3? = null
     private var lastCameraYaw = 0f
     private var lastCameraPitch = 0f
+    
+    private val category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("phantomshapes", "controls"))
 
     private var menuKeyBinding = KeyMappingHelper.registerKeyMapping(
         KeyMapping(
-            "key.phantomshapes.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.phantomshapes.controls"
+            "key.phantomshapes.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, category
         )
     )
 
@@ -55,7 +58,7 @@ object PhantomShapesClient : ClientModInitializer {
             "key.phantomshapes.toggle_render",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_UNKNOWN,
-            "category.phantomshapes.controls"
+            category
         )
     )
 
@@ -64,7 +67,7 @@ object PhantomShapesClient : ClientModInitializer {
             "key.phantomshapes.rerender_shapes",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_UNKNOWN,
-            "category.phantomshapes.controls"
+            category
         )
     )
 
@@ -86,7 +89,7 @@ object PhantomShapesClient : ClientModInitializer {
                 val frustum = camera.cullFrustum
                 for (shape in shapes) {
                     val distance = shape.pos.distanceTo(camera.pos)
-                    val renderDistance = Minecraft.getInstance().options.viewDistance.value * 16
+                    val renderDistance = Minecraft.getInstance().options.renderDistance().get() * 16
 
                     // Skip rendering if the shape is disabled or too far away
                     if (!shape.enabled || distance > renderDistance) continue
@@ -99,7 +102,7 @@ object PhantomShapesClient : ClientModInitializer {
 
             for (shape in shapes) {
                 val distance = shape.pos.distanceTo(camera.pos)
-                val renderDistance = Minecraft.getInstance().options.viewDistance.value * 16
+                val renderDistance = Minecraft.getInstance().options.renderDistance().get() * 16
 
                 // Skip rendering if the shape is disabled or too far away
                 if (!shape.enabled || distance > renderDistance) continue
@@ -153,24 +156,24 @@ object PhantomShapesClient : ClientModInitializer {
         })
 
         ClientTickEvents.END_CLIENT_TICK.register(ClientTickEvents.EndTick { client: Minecraft ->
-            while (menuKeyBinding.wasPressed()) {
-                client.setScreen(ShapesScreen(client.currentScreen, shapes))
+            while (menuKeyBinding.consumeClick()) {
+                client.gui.setScreen(ShapesScreen(client.gui.screen(), shapes))
             }
 
-            while (toggleRenderKeyBinding.wasPressed()) {
+            while (toggleRenderKeyBinding.consumeClick()) {
                 options.renderShapes = !options.renderShapes
-                client.player?.sendMessage(
+                client.gui.hud.setOverlayMessage(
                     Component.literal(
                         if (options.renderShapes) "Shapes are now visible"
                         else "Shapes are now hidden"
-                    ), true
+                    ), false
                 )
             }
 
-            while (rerenderShapesKeyBinding.wasPressed()) {
+            while (rerenderShapesKeyBinding.consumeClick()) {
                 rerenderAllShapes()
-                client.player?.sendMessage(
-                    Component.literal("Re-rendered all shapes"), true
+                client.gui.hud.setOverlayMessage(
+                    Component.literal("Re-rendered all shapes"), false
                 )
             }
         })
@@ -189,7 +192,7 @@ object PhantomShapesClient : ClientModInitializer {
                     blockList = blockList.filter { block ->
                         val blockPos = BlockPos(block.x.toInt(), block.y.toInt(), block.z.toInt())
                         val blockState = client.level?.getBlockState(blockPos) ?: return@filter false
-                        blockState.isAir || blockState.isReplaceable
+                        blockState.isAir || blockState.canBeReplaced()
                     }
                 }
 
@@ -197,7 +200,7 @@ object PhantomShapesClient : ClientModInitializer {
                 blockList
             } else {
                 shapeBlockCache[shape.name]!!
-            }).sortedBy { it.squaredDistanceTo(camera.pos) } // Sort the blocks by distance to the camera
+            }).sortedBy { it.distanceToSqr(camera.pos) } // Sort the blocks by distance to the camera
 
         shape.blockAmount = blocks.size
         val poseStack = context.poseStack()
