@@ -9,7 +9,7 @@ import kotlin.math.roundToLong
  * On a unit grid (blockSize 1, no odd rotation) faces shared by two blocks are dropped, since they are always hidden
  * behind the block in front, coplanar faces are merged into strips and collinear edges into one line. An edge shared
  * by n blocks used to be drawn n times on top of itself, so each line keeps that count and is drawn with the alpha
- * those n layers added up to.
+ * those n layers added up to. Faces need no draw order: the renderer only colors the nearest surface (see RenderUtil).
  */
 class ShapeMesh private constructor(
     /** 4 corners, xyz each, per quad */
@@ -26,37 +26,6 @@ class ShapeMesh private constructor(
 ) {
     val quadCount get() = quads.size / 12
     val lineCount get() = lineAxes.size
-
-    /** Quad indices, nearest first after [sortIfMoved] */
-    var order = IntArray(quadCount) { it }
-        private set
-    private var sortedAt: DoubleArray? = null
-
-    /**
-     * Sorts quads nearest first from the camera position relative to the shape origin. The order depends only on
-     * position, so it is redone only after the camera moves [RESORT_DISTANCE] blocks.
-     */
-    fun sortIfMoved(x: Double, y: Double, z: Double) {
-        val last = sortedAt
-        if (last != null) {
-            val dx = x - last[0]
-            val dy = y - last[1]
-            val dz = z - last[2]
-            if (dx * dx + dy * dy + dz * dz < RESORT_DISTANCE * RESORT_DISTANCE) return
-        }
-        sortedAt = doubleArrayOf(x, y, z)
-
-        // distance and index packed in one long: a primitive sort, no boxing. Positive floats sort like their bits.
-        val keys = LongArray(quadCount) { i ->
-            val b = i * 12
-            val dx = (quads[b] + quads[b + 6]) / 2 - x
-            val dy = (quads[b + 1] + quads[b + 7]) / 2 - y
-            val dz = (quads[b + 2] + quads[b + 8]) / 2 - z
-            ((dx * dx + dy * dy + dz * dz).toFloat().toRawBits().toLong() shl 32) or i.toLong()
-        }
-        keys.sort()
-        order = IntArray(quadCount) { keys[it].toInt() }
-    }
 
     private class Builder {
         val quads = FloatList()
@@ -89,11 +58,6 @@ class ShapeMesh private constructor(
     }
 
     companion object {
-        const val RESORT_DISTANCE = 1.0
-
-        // ponytail: strips are sorted by their center, long ones would sort wrong against the shape's far side
-        const val MAX_STRIP = 16
-
         private const val UP = 0
         private const val SOUTH = 1
         private const val EAST = 2
@@ -170,17 +134,10 @@ class ShapeMesh private constructor(
                     if (!exposed(x, y, z) || exposed(x - ux, y, z - uz)) continue
                     var length = 0L
                     while (exposed(x + length * ux, y, z + length * uz)) length++
-
-                    var start = 0L
-                    while (start < length) {
-                        val n = minOf(MAX_STRIP.toLong(), length - start)
-                        val sx = (x + start * ux).toFloat()
-                        val sz = (z + start * uz).toFloat()
-                        builder.face(
-                            dir, sx, y.toFloat(), sz, sx + (if (ux == 1L) n else 1L), y + 1f, sz + (if (uz == 1L) n else 1L)
-                        )
-                        start += n
-                    }
+                    builder.face(
+                        dir, x.toFloat(), y.toFloat(), z.toFloat(),
+                        (x + if (ux == 1L) length else 1L).toFloat(), y + 1f, (z + if (uz == 1L) length else 1L).toFloat()
+                    )
                 }
             }
 

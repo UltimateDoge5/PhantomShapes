@@ -4,7 +4,6 @@ import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents
@@ -22,7 +21,10 @@ import org.pkozak.screen.ShapesScreen
 import org.pkozak.shape.Shape
 import org.pkozak.util.RenderUtil
 import org.pkozak.util.SavedDataManager
+import org.pkozak.util.ShapeBuffers
 import org.pkozak.util.ShapeMesh
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -36,7 +38,11 @@ object PhantomShapesClient : ClientModInitializer {
     var overwriteProtection = false
 
     private var shapes = mutableListOf<Shape>()
-    private var meshCache = mutableMapOf<String, ShapeMesh>()
+    // Concurrent: the server thread clears it on world unload while the render thread reads it
+    private val meshCache = ConcurrentHashMap<String, ShapeBuffers>()
+
+    // GPU buffers may only be freed on the render thread, so replaced ones wait here for the next frame
+    private val retiredBuffers = ConcurrentLinkedQueue<ShapeBuffers>()
 
     private val category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("phantomshapes", "controls"))
 
@@ -65,7 +71,9 @@ object PhantomShapesClient : ClientModInitializer {
     )
 
     override fun onInitializeClient() {
-        LevelRenderEvents.COLLECT_SUBMITS.register { context ->
+        // Drawn last like the original (WorldRenderEvents.END), so water and other translucent blocks show through
+        LevelRenderEvents.END_MAIN.register { context ->
+            while (true) retiredBuffers.poll()?.close() ?: break
             if (!options.renderShapes) return@register
 
             val camera = context.levelState().cameraRenderState
@@ -77,11 +85,18 @@ object PhantomShapesClient : ClientModInitializer {
             }
 
             val renderDistance = client.options.renderDistance().get() * 16
+            val visible = mutableListOf<Pair<Shape, ShapeBuffers>>()
             for (shape in shapes) {
                 // Skip rendering if the shape is disabled or too far away
                 if (!shape.enabled || shape.pos.distanceTo(camera.pos) > renderDistance) continue
-                renderShape(context, shape)
+                val buffers = shapeBuffers(shape) ?: continue
+
+                val b = buffers.mesh.bounds
+                val pos = shape.pos
+                val box = AABB(pos.x + b[0], pos.y + b[1], pos.z + b[2], pos.x + b[3], pos.y + b[4], pos.z + b[5])
+                if (camera.cullFrustum.isVisible(box)) visible += shape to buffers
             }
+            RenderUtil.drawShapes(visible, camera.pos)
         }
 
         // Listen for block break events to update rendered shape blocks
@@ -114,7 +129,7 @@ object PhantomShapesClient : ClientModInitializer {
         ServerLevelEvents.UNLOAD.register(ServerLevelEvents.Unload { _, _ ->
             logger.info("Unloading shapes and buffers")
             shapes.clear()
-            meshCache.clear()
+            retireAllBuffers()
             overwriteProtection = false
             loaded = false
         })
@@ -122,7 +137,7 @@ object PhantomShapesClient : ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register(ClientPlayConnectionEvents.Disconnect { _, _ ->
             logger.info("Disconnected from server, clearing shapes and buffers")
             shapes.clear()
-            meshCache.clear()
+            retireAllBuffers()
             overwriteProtection = false
             loaded = false
         })
@@ -151,35 +166,21 @@ object PhantomShapesClient : ClientModInitializer {
         })
     }
 
-    private fun renderShape(context: LevelRenderContext, shape: Shape) {
-        val camera = context.levelState().cameraRenderState
-
-        var mesh = meshCache[shape.name]
-        if (shape.shouldRerender || mesh == null || mesh.blockSize != options.blockSize) {
-            mesh = buildMesh(shape)
-            meshCache[shape.name] = mesh
+    /** The shape's GPU buffers, rebuilt when the shape changed. Null when it has no blocks to draw. */
+    private fun shapeBuffers(shape: Shape): ShapeBuffers? {
+        var buffers = meshCache[shape.name]
+        if (shape.shouldRerender || buffers == null || buffers.mesh.blockSize != options.blockSize) {
+            buffers?.let { retiredBuffers.add(it) }
+            buffers = ShapeBuffers(buildMesh(shape))
+            meshCache[shape.name] = buffers
             shape.shouldRerender = false
         }
 
-        if (mesh.quadCount == 0) {
+        if (buffers.mesh.quadCount == 0) {
             logger.debug("Shape ${shape.name} passed no blocks to render")
-            return
+            return null
         }
-
-        val b = mesh.bounds
-        val pos = shape.pos
-        if (!camera.cullFrustum.isVisible(AABB(pos.x + b[0], pos.y + b[1], pos.z + b[2], pos.x + b[3], pos.y + b[4], pos.z + b[5]))) return
-
-        val relativeCamera = camera.pos.subtract(pos)
-        if (options.drawMode != Options.DrawMode.EDGES) {
-            mesh.sortIfMoved(relativeCamera.x, relativeCamera.y, relativeCamera.z)
-        }
-
-        val poseStack = context.poseStack()
-        poseStack.pushPose()
-        poseStack.translate(relativeCamera.reverse())
-        RenderUtil.submitShape(context.submitNodeCollector(), poseStack, mesh, shape)
-        poseStack.popPose()
+        return buffers
     }
 
     private fun buildMesh(shape: Shape): ShapeMesh {
@@ -214,7 +215,13 @@ object PhantomShapesClient : ClientModInitializer {
     /** Get rid of unused buffers when shape's name got changed */
     fun cleanupBuffers() {
         val shapeNames = shapes.map { it.name }
-        meshCache.keys.removeIf { it !in shapeNames }
+        for (name in meshCache.keys) {
+            if (name !in shapeNames) meshCache.remove(name)?.let { retiredBuffers.add(it) }
+        }
+    }
+
+    private fun retireAllBuffers() {
+        for (name in meshCache.keys) meshCache.remove(name)?.let { retiredBuffers.add(it) }
     }
 
     private fun loadShapes() {
