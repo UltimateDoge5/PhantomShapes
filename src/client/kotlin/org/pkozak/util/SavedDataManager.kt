@@ -5,8 +5,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import net.fabricmc.loader.api.FabricLoader
-import net.minecraft.client.MinecraftClient
-import net.minecraft.util.WorldSavePath
+import net.minecraft.client.Minecraft
+import net.minecraft.world.level.storage.LevelResource
 import org.pkozak.PhantomShapesClient
 import org.pkozak.PhantomShapesClient.logger
 import org.pkozak.shape.Shape
@@ -16,14 +16,14 @@ import java.io.*
 class SavedDataManager {
     companion object {
         fun loadShapes(): MutableList<Shape> {
-            val client = MinecraftClient.getInstance()
+            val client = Minecraft.getInstance()
             val shapes = mutableListOf<Shape>()
 
             val fileName: String
 
             // Single player is a local server
-            if (client.isInSingleplayer) {
-                val saveName = client.server?.getSavePath(WorldSavePath.ROOT)?.parent?.fileName
+            if (client.hasSingleplayerServer()) {
+                val saveName = client.singleplayerServer?.getWorldPath(LevelResource.ROOT)?.parent?.fileName
                 if (saveName == null) {
                     logger.error("Failed to load shapes. Save name was null")
                     return shapes
@@ -31,7 +31,7 @@ class SavedDataManager {
 
                 fileName = saveName.toString()
             } else {
-                val serverAddress = client.currentServerEntry?.address
+                val serverAddress = client.currentServer?.ip
                 if (serverAddress == null) {
                     logger.error("Failed to load shapes. Server address was null")
                     return shapes
@@ -76,12 +76,12 @@ class SavedDataManager {
         }
 
         fun saveShapes(shapes: List<Shape>) {
-            val client = MinecraftClient.getInstance()
+            val client = Minecraft.getInstance()
             val jsonString = JsonArray(shapes.map { it.toJsonObject() }).toString()
 
             // Single player is a local server
-            if (client.isInSingleplayer) {
-                val saveName = client.server?.getSavePath(WorldSavePath.ROOT)?.parent?.fileName
+            if (client.hasSingleplayerServer()) {
+                val saveName = client.singleplayerServer?.getWorldPath(LevelResource.ROOT)?.parent?.fileName
                 if (saveName == null) {
                     logger.error("Failed to save shapes. Save name was null")
                     return
@@ -89,7 +89,7 @@ class SavedDataManager {
 
                 writeToFile("$saveName.json", jsonString)
             } else {
-                val serverAddress = client.currentServerEntry?.address
+                val serverAddress = client.currentServer?.ip
                 if (serverAddress == null) {
                     logger.error("Failed to save shapes. Server address was null")
                     return
