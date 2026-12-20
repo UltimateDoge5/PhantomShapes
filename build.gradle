@@ -68,6 +68,8 @@ tasks.withType(JavaCompile).configureEach {
 tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).all {
     kotlinOptions {
         jvmTarget = 25
+        // Match the stdlib bundled by the oldest supported fabric-language-kotlin (1.14.1+kotlin.2.4.20)
+        apiVersion = "2.4"
     }
 }
 
