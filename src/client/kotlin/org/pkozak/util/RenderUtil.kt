@@ -1,10 +1,15 @@
 package org.pkozak.util
 
+import com.mojang.blaze3d.pipeline.DepthStencilState
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
-import net.minecraft.client.Minecraft
+import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.SubmitNodeCollector
+import net.minecraft.client.renderer.rendertype.RenderSetup
+import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.client.renderer.rendertype.RenderTypes
+import net.minecraft.resources.Identifier
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4fc
 import org.pkozak.Options
@@ -14,6 +19,22 @@ import org.pkozak.shape.Shape
 
 class RenderUtil {
     companion object {
+        // Same as vanilla debug quads, but with depth writes and back-face culling like the pre-26.x renderer.
+        // Blocks are submitted nearest first, so the front layer hides the ones behind it instead of all
+        // translucent layers stacking into a solid color. No sortOnUpload: it would undo that order.
+        private val SHAPE_FACES: RenderType = RenderType.create(
+            "phantomshapes_faces",
+            RenderSetup.builder(
+                RenderPipelines.register(
+                    RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+                        .withLocation(Identifier.fromNamespaceAndPath("phantomshapes", "pipeline/shape_faces"))
+                        .withDepthStencilState(DepthStencilState.DEFAULT)
+                        .withCull(true)
+                        .build()
+                )
+            ).createRenderSetup()
+        )
+
         /** Submits the shape geometry using the current level render collector. */
         fun submitShape(
             submitNodeCollector: SubmitNodeCollector,
@@ -38,10 +59,11 @@ class RenderUtil {
             val renderType = if (drawMode == Options.DrawMode.EDGES) {
                 RenderTypes.lines()
             } else {
-                RenderTypes.debugQuads()
+                SHAPE_FACES
             }
 
-            val lineWidth = Minecraft.getInstance().window.appropriateLineWidth
+            // 1px like the original DEBUG_LINES; vanilla's appropriateLineWidth (>= 2.5px) drowns out the faces
+            val lineWidth = 1f
 
             submitNodeCollector.submitCustomGeometry(poseStack, renderType) { pose, buffer ->
                 for (block in blocks) {
