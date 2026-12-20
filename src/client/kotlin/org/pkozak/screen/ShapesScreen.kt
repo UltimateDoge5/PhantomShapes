@@ -1,8 +1,9 @@
 package org.pkozak.screen
 
-import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.components.*
+import net.minecraft.client.gui.layouts.FrameLayout
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.util.CommonColors
@@ -30,29 +31,29 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         initGrid()
 
         addShapeBtn =
-            Button.builder(Component.literal("New shape")) { client?.setScreen(ShapeEditorScreen(this, null)) }
+            Button.builder(Component.literal("New shape")) { minecraft.gui.setScreen(ShapeEditorScreen(this, null)) }
                 .bounds(width / 2 - 205, height - 40, 200, 20)
                 .tooltip(Tooltip.create(Component.literal("Create a new phantom shape"))).build()
         closeBtn =
-            Button.builder(CommonComponents.GUI_DONE) { close() }.bounds(width / 2 + 5, height - 40, 200, 20).build()
+            Button.builder(CommonComponents.GUI_DONE) { onClose() }.bounds(width / 2 + 5, height - 40, 200, 20).build()
 
         val settingsBtn = Button.Builder(Component.literal("Settings")) {
-            client?.setScreen(SettingsScreen.generateScreen(this))
+            minecraft.gui.setScreen(SettingsScreen.generateScreen(this))
         }
             .tooltip(Tooltip.create(Component.literal("Settings of the mod")))
             .bounds(width - 85, 5, 80, 20)
             .build()
 
-        addDrawableChild(addShapeBtn)
-        addDrawableChild(closeBtn)
-        addDrawableChild(settingsBtn)
+        addRenderableWidget(addShapeBtn!!)
+        addRenderableWidget(closeBtn!!)
+        addRenderableWidget(settingsBtn)
     }
 
     // We need to reset the grid if we want to refresh it since we can't remove rows from it
     private fun initGrid() {
         // First, remove all children from the previous grid
-        grid.forEachChild {
-            remove(it)
+        grid.visitWidgets {
+            removeWidget(it)
         }
 
         rowsBgCords = listOf()
@@ -62,30 +63,30 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
 
         // Add the header row
         adder = grid.createRowHelper(8)
-        adder.addChild(TextWidget(Component.literal(""), this.textRenderer)) // We need an empty space for the visibility toggle
-        adder.addChild(TextWidget(Component.literal("Name"), this.textRenderer))
-        adder.addChild(TextWidget(Component.literal("Type"), this.textRenderer))
-        adder.addChild(TextWidget(Component.literal("Color"), this.textRenderer))
-        adder.addChild(TextWidget(Component.literal("Position"), this.textRenderer))
-        adder.addChild(TextWidget(Component.literal("Blocks"), this.textRenderer))
-        adder.addChild(TextWidget(Component.literal("Actions"), this.textRenderer), 2)
+        adder.addChild(StringWidget(Component.empty(), this.font)) // We need an empty space for the visibility toggle
+        adder.addChild(StringWidget(Component.literal("Name"), this.font))
+        adder.addChild(StringWidget(Component.literal("Type"), this.font))
+        adder.addChild(StringWidget(Component.literal("Color"), this.font))
+        adder.addChild(StringWidget(Component.literal("Position"), this.font))
+        adder.addChild(StringWidget(Component.literal("Blocks"), this.font))
+        adder.addChild(StringWidget(Component.literal("Actions"), this.font), 2)
 
         // Add all shapes to the grid
         shapes.forEach { addShapeRow(it) }
-        grid.refreshPositions()
-        SimplePositioningWidget.setPos(this.grid, 0, 40, this.width, this.height, 0.5f, 0f)
+        grid.arrangeElements()
+        FrameLayout.alignInRectangle(this.grid, 0, 40, this.width, this.height, 0.5f, 0f)
 
         var i = 0
         var x1 = 0
         var y1 = 0
         var x2 = 0
         var y2 = 0
-        grid.forEachChild { child ->
+        grid.visitWidgets { child ->
             // Skip the header row from the background drawing
             if (i < 7) {
                 i++
-                addDrawableChild(child)
-                return@forEachChild
+                addRenderableWidget(child)
+                return@visitWidgets
             }
             if (i == 7) {
                 x1 = child.x
@@ -109,7 +110,7 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
                 y1 = 0
                 y2 = 0
             }
-            addDrawableChild(child)
+            addRenderableWidget(child)
             i++
         }
     }
@@ -122,24 +123,24 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         }.size(24, 20).tooltip(Tooltip.create(Component.literal("Toggle visibility"))).icon(icon).build()
         adder.addChild(toggleButton)
 
-        val nameWidget = TextWidget(Component.literal(shape.name), this.textRenderer)
+        val nameWidget = StringWidget(Component.literal(shape.name), this.font)
         nameWidget.height = 22 // We need to set the height manually, otherwise the text will be not centered vertically
         adder.addChild(nameWidget)
 
-        adder.addChild(IconWidget.create(18, 18, shape.getIcon()))
+        adder.addChild(ImageWidget.sprite(18, 18, shape.getIcon()))
         adder.addChild(ColorSquare(shape.color))
 
-        val posWidget = TextWidget(Component.literal("${shape.pos.x}, ${shape.pos.y}, ${shape.pos.z}"), this.textRenderer)
+        val posWidget = StringWidget(Component.literal("${shape.pos.x}, ${shape.pos.y}, ${shape.pos.z}"), this.font)
         posWidget.height = 22
         adder.addChild(posWidget)
 
         val blockAmount = if (shape.blockAmount == -1) "Unknown" else shape.blockAmount.toString()
-        val blockAmountWidget = TextWidget(Component.literal(blockAmount), this.textRenderer)
+        val blockAmountWidget = StringWidget(Component.literal(blockAmount), this.font)
         blockAmountWidget.height = 22
         adder.addChild(blockAmountWidget)
 
         adder.addChild(Button.builder(Component.literal("Edit")) {
-            client?.setScreen(ShapeEditorScreen(this, shape))
+            minecraft.gui.setScreen(ShapeEditorScreen(this, shape))
         }.size(50, 20).build())
 
         adder.addChild(Button.builder(Component.literal("Delete").withColor(CommonColors.SOFT_RED)) {
@@ -147,13 +148,13 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         }.size(50, 20).build())
     }
 
-    override fun render(context: DrawContext, mouseX: Int, mouseY: Int, delta: Float) {
-        super.render(context, mouseX, mouseY, delta)
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 20, Color.WHITE.rgb)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta)
+        graphics.centeredText(font, title, width / 2, 20, Color.WHITE.rgb)
 
         for (i in rowsBgCords.indices) {
             if (i % 2 == 0) {
-                context.fill(
+                graphics.fill(
                     rowsBgCords[i].x,
                     rowsBgCords[i].y,
                     rowsBgCords[i].z,
@@ -161,7 +162,7 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
                     ARGB.color(32, 0, 0, 0)
                 )
             } else {
-                context.fill(
+                graphics.fill(
                     rowsBgCords[i].x,
                     rowsBgCords[i].y,
                     rowsBgCords[i].z,
@@ -172,21 +173,21 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         }
 
         if (PhantomShapesClient.overwriteProtection) {
-            context.drawCenteredTextWithShadow(
-                textRenderer,
+            graphics.centeredText(
+                font,
                 Component.literal("There were problems while loading shapes file. Any changes won't be saved!"),
                 width / 2,
                 height - 60,
-                0xff5555
+                ARGB.opaque(0xff5555)
             )
         }
     }
 
-    override fun close() {
+    override fun onClose() {
         if (!PhantomShapesClient.overwriteProtection) {
             SavedDataManager.saveShapes(shapes)
         }
-        client?.setScreen(parent)
+        minecraft.gui.setScreen(parent)
     }
 
     fun addShape(newShape: Shape) {

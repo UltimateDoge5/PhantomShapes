@@ -9,7 +9,7 @@ import java.awt.Color
 
 class ColorSquare(
     private var x: Int, private var y: Int, private val color: Color
-) : AbstractWidget(x, y, 16, 16, Component.literal("")) {
+) : AbstractWidget(x, y, 16, 16, Component.empty()) {
     constructor(color: Color) : this(0, 0, color)
 
     override fun getX(): Int {

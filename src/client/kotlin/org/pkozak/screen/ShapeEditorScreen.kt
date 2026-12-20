@@ -1,12 +1,12 @@
 package org.pkozak.screen
 
-import net.minecraft.client.gui.DrawContext
-import net.minecraft.client.gui.screen.Screen
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.components.Tooltip
-import net.minecraft.client.gui.widget.ButtonWidget
-import net.minecraft.client.gui.widget.SimplePositioningWidget
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.layouts.FrameLayout
 import net.minecraft.client.gui.components.EditBox
-import net.minecraft.client.render.RenderLayer
+import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.util.CommonColors
 import net.minecraft.util.ARGB
@@ -28,7 +28,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
     private var shapePropertiesGenerator: ShapeInputGenerator? = null
 
     private var shapeNameInput: EditBox? = null
-    private var shapeTypeInput: ButtonWidget? = null // OptionListWidget is too complex and not worth the time
+    private var shapeTypeInput: Button? = null // OptionListWidget is too complex and not worth the time
 
     private var xCoordsInput: ShapePropertyInput? = null
     private var yCoordsInput: ShapePropertyInput? = null
@@ -38,7 +38,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
     private var greenInput: ShapePropertyInput? = null
     private var blueInput: ShapePropertyInput? = null
 
-    private var confirmBtn: ButtonWidget? = null
+    private var confirmBtn: Button? = null
     private var centerBtn: IconButton? = null
 
     private var errorText = ""
@@ -48,76 +48,76 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
         super.init()
 
         shapeNameInput =
-            EditBox(client!!.textRenderer, width / 3 - 25 - 54, 60, 52 * 3, 20, Component.literal("Shape name"))
-        shapeNameInput!!.setPlaceholder(Component.literal("Shape name"))
-        shapeNameInput!!.text = "New shape ${parent.shapes.size + 1}"
+            EditBox(minecraft.font, width / 3 - 25 - 54, 60, 52 * 3, 20, Component.literal("Shape name"))
+        shapeNameInput!!.setHint(Component.literal("Shape name"))
+        shapeNameInput!!.value = "New shape ${parent.shapes.size + 1}"
 
 
         // For the rest of the inputs, use property inputs instead of text ones.
         // Property inputs handle scroll input and automatically validate inputs
         // We don't have to use the labels at all
         xCoordsInput =
-            ShapePropertyInput(client!!.textRenderer, width / 3 - 25 - 54, 100, "X coordinate")
-        xCoordsInput!!.setPlaceholder(Component.literal("X"))
-        xCoordsInput!!.text = client?.player?.x?.toInt().toString()
+            ShapePropertyInput(minecraft.font, width / 3 - 25 - 54, 100, "X coordinate")
+        xCoordsInput!!.setHint(Component.literal("X"))
+        xCoordsInput!!.value = minecraft.player?.x?.toInt().toString()
         xCoordsInput!!.constraints = null
 
         yCoordsInput =
-            ShapePropertyInput(client!!.textRenderer, width / 3 - 25, 100, "Y coordinate")
-        yCoordsInput!!.setPlaceholder(Component.literal("Y"))
-        yCoordsInput!!.text = client?.player?.y?.toInt().toString()
+            ShapePropertyInput(minecraft.font, width / 3 - 25, 100, "Y coordinate")
+        yCoordsInput!!.setHint(Component.literal("Y"))
+        yCoordsInput!!.value = minecraft.player?.y?.toInt().toString()
         yCoordsInput!!.constraints = null
 
         zCoordsInput =
-            ShapePropertyInput(client!!.textRenderer, width / 3 - 25 + 54, 100, "Z coordinate")
-        zCoordsInput!!.setPlaceholder(Component.literal("Z"))
-        zCoordsInput!!.text = client?.player?.z?.toInt().toString()
+            ShapePropertyInput(minecraft.font, width / 3 - 25 + 54, 100, "Z coordinate")
+        zCoordsInput!!.setHint(Component.literal("Z"))
+        zCoordsInput!!.value = minecraft.player?.z?.toInt().toString()
         zCoordsInput!!.constraints = null
 
         // Color inputs
-        redInput = ShapePropertyInput(client!!.textRenderer, width / 3 - 25 - 54, 140, "Red")
-        redInput!!.setPlaceholder(Component.literal("Red"))
-        redInput!!.text = "0"
+        redInput = ShapePropertyInput(minecraft.font, width / 3 - 25 - 54, 140, "Red")
+        redInput!!.setHint(Component.literal("Red"))
+        redInput!!.value = "0"
         redInput!!.constraints = Constraint(0, 255)
 
-        greenInput = ShapePropertyInput(client!!.textRenderer, width / 3 - 25, 140, "Green")
-        greenInput!!.setPlaceholder(Component.literal("Green"))
-        greenInput!!.text = "255"
+        greenInput = ShapePropertyInput(minecraft.font, width / 3 - 25, 140, "Green")
+        greenInput!!.setHint(Component.literal("Green"))
+        greenInput!!.value = "255"
         greenInput!!.constraints = Constraint(0, 255)
 
 
-        blueInput = ShapePropertyInput(client!!.textRenderer, width / 3 - 25 + 54, 140, "Blue")
-        blueInput!!.setPlaceholder(Component.literal("Blue"))
-        blueInput!!.text = "255"
+        blueInput = ShapePropertyInput(minecraft.font, width / 3 - 25 + 54, 140, "Blue")
+        blueInput!!.setHint(Component.literal("Blue"))
+        blueInput!!.value = "255"
         blueInput!!.constraints = Constraint(0, 255)
 
-        confirmBtn = ButtonWidget.builder(Component.literal("Confirm")) {
+        confirmBtn = Button.builder(Component.literal("Confirm")) {
             if (editedShape == null) createShape()
-            close()
+            onClose()
         }
-            .dimensions(width / 2 - 205, 200, 200, 20).build()
+            .bounds(width / 2 - 205, 200, 200, 20).build()
 
-        val cancelBtn = ButtonWidget.builder(Component.literal("Cancel")) {
+        val cancelBtn = Button.builder(Component.literal("Cancel")) {
             if (editedShape != null) {
                 val reconstructedShape = Shape.fromJsonObject(originalShape!!)
                 parent.shapes[parent.shapes.indexOf(editedShape)] = reconstructedShape
                 PhantomShapesClient.cleanupBuffers()
             }
-            close()
+            onClose()
         }
-            .dimensions(width / 2 + 5, 200, 200, 20).build()
+            .bounds(width / 2 + 5, 200, 200, 20).build()
 
         centerBtn = IconButton.Builder {
-            xCoordsInput!!.text = client?.player?.x?.toInt().toString()
-            yCoordsInput!!.text = client?.player?.y?.toInt().toString()
-            zCoordsInput!!.text = client?.player?.z?.toInt().toString()
+            xCoordsInput!!.value = minecraft.player?.x?.toInt().toString()
+            yCoordsInput!!.value = minecraft.player?.y?.toInt().toString()
+            zCoordsInput!!.value = minecraft.player?.z?.toInt().toString()
         }
             .dimensions(width / 3 - 25 + 108, 100, 20, 20)
             .tooltip(Tooltip.create(Component.literal("Center the shape on player position")))
             .icon(Icons.PIN_ICON)
             .build()
 
-        shapeTypeInput = ButtonWidget.builder(Component.literal("Cube")) {
+        shapeTypeInput = Button.builder(Component.literal("Cube")) {
             when (shapeTypeInput!!.message.getString(8).lowercase()) {
                 "cube" -> {
                     shapeTypeInput!!.message = Component.literal("Sphere")
@@ -153,35 +153,35 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
             shapePropertiesGenerator!!.shapeType = shapeType
             drawShapePropertiesInputs()
         }
-            .dimensions(width / 3 + 108 + 20, 60, 60, 20).build()
+            .bounds(width / 3 + 108 + 20, 60, 60, 20).build()
 
-        shapePropertiesGenerator = ShapeInputGenerator(client!!.textRenderer)
+        shapePropertiesGenerator = ShapeInputGenerator(minecraft.font)
 
         // If the shape is not null, it means we are editing an existing shape
         if (editedShape != null) {
-            shapeNameInput!!.text = editedShape.name
-            xCoordsInput!!.text = editedShape.pos.x.toInt().toString()
-            yCoordsInput!!.text = editedShape.pos.y.toInt().toString()
-            zCoordsInput!!.text = editedShape.pos.z.toInt().toString()
+            shapeNameInput!!.value = editedShape.name
+            xCoordsInput!!.value = editedShape.pos.x.toInt().toString()
+            yCoordsInput!!.value = editedShape.pos.y.toInt().toString()
+            zCoordsInput!!.value = editedShape.pos.z.toInt().toString()
 
-            redInput!!.text = editedShape.color.red.toString()
-            greenInput!!.text = editedShape.color.green.toString()
-            blueInput!!.text = editedShape.color.blue.toString()
+            redInput!!.value = editedShape.color.red.toString()
+            greenInput!!.value = editedShape.color.green.toString()
+            blueInput!!.value = editedShape.color.blue.toString()
 
             shapeType = editedShape.type
             shapeTypeInput!!.message = Component.literal(shapeType.name.uppercase())
             shapeTypeInput!!.active = false
 
             // Name change listener
-            shapeNameInput!!.setChangedListener {
-                if (shapeNameInput!!.text.isEmpty()) return@setChangedListener
-                if (parent.shapes.any { it.name == shapeNameInput!!.text }) {
+            shapeNameInput!!.setResponder {
+                if (shapeNameInput!!.value.isEmpty()) return@setResponder
+                if (parent.shapes.any { it.name == shapeNameInput!!.value }) {
                     errorText = "Shape with this name already exists"
-                    return@setChangedListener
+                    return@setResponder
                 }
 
                 errorText = ""
-                editedShape.name = shapeNameInput!!.text
+                editedShape.name = shapeNameInput!!.value
                 editedShape.shouldRerender = true
                 PhantomShapesClient.cleanupBuffers()
             }
@@ -196,83 +196,83 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
             greenInput!!.setChangedListener { onColorChange() }
             blueInput!!.setChangedListener { onColorChange() }
 
-            shapePropertiesGenerator!!.grid.forEachChild(::remove)
+            shapePropertiesGenerator!!.grid.visitWidgets(::removeWidget)
             val inputs = shapePropertiesGenerator!!.editShape(editedShape)
-            SimplePositioningWidget.setPos(inputs, width / 3 + 108 + 20, 100, this.width / 2, this.height / 2, 0f, 0f)
-            inputs.refreshPositions()
-            inputs.forEachChild(::addDrawableChild)
+            FrameLayout.alignInRectangle(inputs, width / 3 + 108 + 20, 100, this.width / 2, this.height / 2, 0f, 0f)
+            inputs.arrangeElements()
+            inputs.visitWidgets(::addRenderableWidget)
         } else {
             // Draw the inputs for the cube by default
             shapeTypeInput!!.active = true
             drawShapePropertiesInputs()
         }
 
-        addDrawableChild(confirmBtn)
-        addDrawableChild(cancelBtn)
+        addRenderableWidget(confirmBtn!!)
+        addRenderableWidget(cancelBtn)
 
-        addDrawableChild(centerBtn)
-        addDrawableChild(shapeNameInput)
-        addDrawableChild(shapeTypeInput)
-        addDrawableChild(xCoordsInput)
-        addDrawableChild(yCoordsInput)
-        addDrawableChild(zCoordsInput)
-        addDrawableChild(redInput)
-        addDrawableChild(greenInput)
-        addDrawableChild(blueInput)
+        addRenderableWidget(centerBtn!!)
+        addRenderableWidget(shapeNameInput!!)
+        addRenderableWidget(shapeTypeInput!!)
+        addRenderableWidget(xCoordsInput!!)
+        addRenderableWidget(yCoordsInput!!)
+        addRenderableWidget(zCoordsInput!!)
+        addRenderableWidget(redInput!!)
+        addRenderableWidget(greenInput!!)
+        addRenderableWidget(blueInput!!)
     }
 
-    override fun render(context: DrawContext, mouseX: Int, mouseY: Int, delta: Float) {
-        super.render(context, mouseX, mouseY, delta)
-        context.drawCenteredTextWithShadow(
-            textRenderer,
+    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta)
+        graphics.centeredText(
+            font,
             if (editedShape != null) "Editing shape - ${editedShape.name}" else "Create a new shape",
             width / 2,
             20,
-            0xFFFFFF
+            CommonColors.WHITE
         )
 
-        context.drawText(
-            textRenderer,
+        graphics.text(
+            font,
             "Shape name",
             shapeNameInput!!.x,
             shapeNameInput!!.y - 10,
-            0xFFFFFF,
+            CommonColors.WHITE,
             true
         )
 
-        context.drawText(
-            textRenderer,
+        graphics.text(
+            font,
             "Position",
             xCoordsInput!!.x,
             xCoordsInput!!.y - 10,
-            0xFFFFFF,
+            CommonColors.WHITE,
             true
         )
 
-        context.drawText(
-            textRenderer,
+        graphics.text(
+            font,
             "Color",
             redInput!!.x,
             redInput!!.y - 10,
-            0xFFFFFF,
+            CommonColors.WHITE,
             true
         )
 
         // Render shape color
-        drawColorBox(context)
+        drawColorBox(graphics)
 
-        context.drawText(
-            textRenderer,
+        graphics.text(
+            font,
             "Shape type",
             shapeTypeInput!!.x,
             shapeTypeInput!!.y - 10,
-            0xFFFFFF,
+            CommonColors.WHITE,
             true
         )
 
         // Render the shape type next to the button
-        context.drawGuiTexture(
-            RenderLayer::getGuiTextured,
+        graphics.blitSprite(
+            RenderPipelines.GUI_TEXTURED,
             Shape.getIcon(shapeType),
             shapeTypeInput!!.x + 62,
             shapeTypeInput!!.y - 1,
@@ -283,52 +283,52 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
         validateShape()
 
         if (errorText.isNotEmpty()) {
-            context.drawCenteredTextWithShadow(
-                textRenderer,
+            graphics.centeredText(
+                font,
                 errorText,
                 width / 2,
                 180,
-                CommonColors.SOFT_RED
+                ARGB.opaque(CommonColors.SOFT_RED)
             )
         }
 
         confirmBtn!!.active = errorText.isEmpty()
         val labels = shapePropertiesGenerator!!.getLabels()
         for (label in labels) {
-            context.drawText(
-                textRenderer,
+            graphics.text(
+                font,
                 label.text,
                 label.x,
                 label.y,
-                0xFFFFFF,
+                CommonColors.WHITE,
                 true
             )
         }
     }
 
     private fun drawShapePropertiesInputs() {
-        shapePropertiesGenerator!!.grid.forEachChild(::remove)
+        shapePropertiesGenerator!!.grid.visitWidgets(::removeWidget)
         val inputs = shapePropertiesGenerator!!.generateInputs()
-        SimplePositioningWidget.setPos(inputs, width / 3 + 108 + 20, 100, width / 2, height / 2, 0f, 0f)
-        inputs.refreshPositions()
-        inputs.forEachChild(::addDrawableChild)
+        FrameLayout.alignInRectangle(inputs, width / 3 + 108 + 20, 100, width / 2, height / 2, 0f, 0f)
+        inputs.arrangeElements()
+        inputs.visitWidgets(::addRenderableWidget)
     }
 
-    private fun drawColorBox(context: DrawContext) {
-        context.drawBorder(blueInput!!.x + 54, blueInput!!.y, 20, 20, ARGB.color(200, 255, 255, 255))
+    private fun drawColorBox(graphics: GuiGraphicsExtractor) {
+        graphics.outline(blueInput!!.x + 54, blueInput!!.y, 20, 20, ARGB.color(200, 255, 255, 255))
 
         val color = validateColor() ?: return
-        context.fill(blueInput!!.x + 55, blueInput!!.y + 1, blueInput!!.x + 55 + 18, blueInput!!.y + 19, color.rgb)
+        graphics.fill(blueInput!!.x + 55, blueInput!!.y + 1, blueInput!!.x + 55 + 18, blueInput!!.y + 19, color.rgb)
     }
 
     private fun createShape() {
-        val name = shapeNameInput!!.text
-        val x = xCoordsInput!!.text.toDouble()
-        val y = yCoordsInput!!.text.toDouble()
-        val z = zCoordsInput!!.text.toDouble()
+        val name = shapeNameInput!!.value
+        val x = xCoordsInput!!.value.toDouble()
+        val y = yCoordsInput!!.value.toDouble()
+        val z = zCoordsInput!!.value.toDouble()
 
         val pos = Vec3(x, y, z)
-        val color = Color(redInput!!.text.toInt(), greenInput!!.text.toInt(), blueInput!!.text.toInt())
+        val color = Color(redInput!!.value.toInt(), greenInput!!.value.toInt(), blueInput!!.value.toInt())
 
         // Create a shape with arbitrary properties as it then gets overwritten via the generator
         when (shapeType) {
@@ -365,42 +365,42 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
     }
 
     private fun validateShape(): Boolean {
-        if (shapeNameInput!!.text.isEmpty()) {
+        if (shapeNameInput!!.value.isEmpty()) {
             errorText = "Shape name cannot be empty"
             return false
         }
 
-        if (shapeNameInput!!.text.length > 16) {
+        if (shapeNameInput!!.value.length > 16) {
             errorText = "Shape name cannot be longer than 16 characters"
             return false
         }
 
-        if (editedShape == null && parent.shapes.any { it.name == shapeNameInput!!.text }) {
+        if (editedShape == null && parent.shapes.any { it.name == shapeNameInput!!.value }) {
             errorText = "Shape with this name already exists"
             return false
         }
 
         // This could be technically removed but I prefere these error messages than the input automated ones
-        if (xCoordsInput!!.text.isEmpty() || yCoordsInput!!.text.isEmpty() || zCoordsInput!!.text.isEmpty()) {
+        if (xCoordsInput!!.value.isEmpty() || yCoordsInput!!.value.isEmpty() || zCoordsInput!!.value.isEmpty()) {
             errorText = "Coordinates cannot be empty"
             return false
         }
 
-        if (redInput!!.text.isEmpty() || greenInput!!.text.isEmpty() || blueInput!!.text.isEmpty()) {
+        if (redInput!!.value.isEmpty() || greenInput!!.value.isEmpty() || blueInput!!.value.isEmpty()) {
             errorText = "Color cannot be empty"
             return false
         }
 
         try {
-            redInput!!.text.toInt()
-            greenInput!!.text.toInt()
-            blueInput!!.text.toInt()
+            val _ = redInput!!.value.toInt()
+            val _ = greenInput!!.value.toInt()
+            val _ = blueInput!!.value.toInt()
         } catch (e: NumberFormatException) {
             errorText = "Color values must be numbers"
             return false
         }
 
-        if (redInput!!.text.toInt() !in 0..255 || greenInput!!.text.toInt() !in 0..255 || blueInput!!.text.toInt() !in 0..255) {
+        if (redInput!!.value.toInt() !in 0..255 || greenInput!!.value.toInt() !in 0..255 || blueInput!!.value.toInt() !in 0..255) {
             errorText = "Color values must be between 0 and 255"
             return false
         }
@@ -416,7 +416,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
     }
 
     private fun onCoordinateChange() {
-        val vec = Vec3(xCoordsInput!!.text.toDouble(), yCoordsInput!!.text.toDouble(), zCoordsInput!!.text.toDouble())
+        val vec = Vec3(xCoordsInput!!.value.toDouble(), yCoordsInput!!.value.toDouble(), zCoordsInput!!.value.toDouble())
         editedShape?.pos = vec
         editedShape?.shouldRerender = true
     }
@@ -432,11 +432,11 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
             return null
         }
 
-        val color = Color(redInput!!.text.toInt(), greenInput!!.text.toInt(), blueInput!!.text.toInt())
+        val color = Color(redInput!!.value.toInt(), greenInput!!.value.toInt(), blueInput!!.value.toInt())
         return color
     }
 
-    override fun close() {
-        client?.setScreen(parent)
+    override fun onClose() {
+        minecraft.gui.setScreen(parent)
     }
 }

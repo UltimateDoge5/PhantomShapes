@@ -3,9 +3,9 @@ package org.pkozak.ui.input
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.Tooltip
-import net.minecraft.client.gui.widget.ClickableWidget
+import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.EditBox
-import net.minecraft.client.util.InputUtil
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 import java.util.function.Consumer
@@ -47,21 +47,21 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
         set(value) {
             field = value
             if (label === null || label !== placeholder) {
-                super.tooltip = Tooltip.create(Component.literal(placeholder))
+                super.setTooltip(Tooltip.create(Component.literal(placeholder)))
             }
         }
 
-    var tooltip: String? = placeholder
+    var tooltip: String = placeholder
         set(value) {
             field = value
-            super.tooltip = Tooltip.create(Component.literal(value))
+            super.setTooltip(Tooltip.create(Component.literal(value)))
         }
 
     var constraints: Constraint? = Constraint(1, null)
 
     init {
         val text = Component.literal(placeholder)
-        super.setPlaceholder(text)
+        super.setHint(text)
     }
 
     /**
@@ -69,10 +69,10 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
      * Upon an error returns it as a string
      */
     override fun checkForError(): String? {
-        if (this.text.isEmpty()) {
+        if (this.value.isEmpty()) {
             return "Shape ${placeholder.lowercase()} cannot be empty."
         }
-        val value = this.text.toIntOrNull() ?: return "Shape ${placeholder.lowercase()} must be a number."
+        val value = this.value.toIntOrNull() ?: return "Shape ${placeholder.lowercase()} must be a number."
 
         if (constraints === null) return null
 
@@ -87,9 +87,9 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
     }
 
     override fun setChangedListener(listener: Consumer<String>) {
-        super.setChangedListener {
-            if (checkForError() !== null) return@setChangedListener
-            listener.accept(this.text)
+        super.setResponder {
+            if (checkForError() !== null) return@setResponder
+            listener.accept(this.value)
         }
     }
 
@@ -98,11 +98,11 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
     }
 
     override fun getValue(): String {
-        return this.text
+        return super.getValue()
     }
 
     override fun setValue(value: String) {
-        this.text = value
+        super.setValue(value)
     }
 
     override fun mouseScrolled(
@@ -114,18 +114,18 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
         // Check for error first, after this we can be sure that the value is a number
         if (checkForError() !== null) return false
 
-        val handle = Minecraft.getInstance().window.handle
-        val isCtrlPressed = InputUtil.isKeyPressed(handle, GLFW.GLFW_KEY_LEFT_CONTROL) ||
-                InputUtil.isKeyPressed(handle, GLFW.GLFW_KEY_RIGHT_CONTROL)
-        val isShiftPressed = InputUtil.isKeyPressed(handle, GLFW.GLFW_KEY_LEFT_SHIFT) ||
-                InputUtil.isKeyPressed(handle, GLFW.GLFW_KEY_RIGHT_SHIFT)
+        val window = Minecraft.getInstance().window
+        val isCtrlPressed = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT_CONTROL) ||
+                InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_CONTROL)
+        val isShiftPressed = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT_SHIFT) ||
+                InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT_SHIFT)
 
         // Before we change the value, we need to check if the value is within the constraints
         if (verticalAmount > 0.0) {
             val increment = if (isCtrlPressed) 100 else if (isShiftPressed) 10 else 1
-            val newValue = text.toInt() + increment
+            val newValue = value.toInt() + increment
 
-            text = if (constraints !== null) {
+            value = if (constraints !== null) {
                 if (constraints!!.max != null) {
                     min(newValue, constraints!!.max!!).toString()
                 } else {
@@ -136,9 +136,9 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
             }
         } else {
             val decrement = if (isCtrlPressed) 100 else if (isShiftPressed) 10 else 1
-            val newValue = text.toInt() - decrement
+            val newValue = value.toInt() - decrement
 
-            text = if (constraints !== null) {
+            value = if (constraints !== null) {
                 if (constraints!!.min <= newValue) {
                     newValue.toString()
                 } else {
@@ -158,7 +158,7 @@ class ShapePropertyInput(textRenderer: Font, private val placeholder: String, va
      */
     data class Constraint(val min: Int, val max: Int?)
 
-    override fun forEachChild(consumer: Consumer<ClickableWidget>) {
+    override fun visitWidgets(consumer: Consumer<AbstractWidget>) {
         consumer.accept(this)
     }
 }

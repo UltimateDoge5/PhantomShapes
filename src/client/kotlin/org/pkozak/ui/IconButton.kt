@@ -1,30 +1,31 @@
 package org.pkozak.ui
 
-import net.minecraft.client.gui.DrawContext
-import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.components.Tooltip
-import net.minecraft.client.gui.widget.PressableWidget
-import net.minecraft.client.render.RenderLayer
+import net.minecraft.client.gui.components.AbstractButton
+import net.minecraft.client.input.InputWithModifiers
+import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.network.chat.Component
-import net.minecraft.util.Identifier
+import net.minecraft.resources.Identifier
 
 class IconButton(
     x: Int, y: Int, width: Int, height: Int, var icon: Identifier?, private var iconPressAction: (IconButton) -> Unit
-) : PressableWidget(x, y, width, height, Component.literal("")) {
-    override fun renderWidget(context: DrawContext?, mouseX: Int, mouseY: Int, delta: Float) {
-        super.renderWidget(context, mouseX, mouseY, delta)
-        if (icon != null) {
+) : AbstractButton(x, y, width, height, Component.empty()) {
+    override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+        extractDefaultSprite(graphics)
+        icon?.let {
             val x = x + width / 2 - 8
             val y = y + height / 2 - 8
-            context?.drawGuiTexture(RenderLayer::getGuiTextured, icon, x, y, 16, 16)
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, it, x, y, 16, 16)
         }
     }
 
-    override fun appendClickableNarrations(builder: NarrationMessageBuilder) {
-        appendDefaultNarrations(builder)
+    override fun updateWidgetNarration(output: NarrationElementOutput) {
+        defaultButtonNarrationText(output)
     }
 
-    override fun onPress() {
+    override fun onPress(input: InputWithModifiers) {
         iconPressAction(this)
     }
 
@@ -76,7 +77,7 @@ class IconButton(
                 this.icon,
                 this.onPress
             )
-            iconButton.tooltip = tooltip
+            iconButton.setTooltip(tooltip)
             return iconButton
         }
     }
