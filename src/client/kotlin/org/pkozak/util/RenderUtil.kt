@@ -2,6 +2,7 @@ package org.pkozak.util
 
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
+import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.rendertype.RenderTypes
 import net.minecraft.world.phys.Vec3
@@ -40,6 +41,8 @@ class RenderUtil {
                 RenderTypes.debugQuads()
             }
 
+            val lineWidth = Minecraft.getInstance().window.appropriateLineWidth
+
             submitNodeCollector.submitCustomGeometry(poseStack, renderType) { pose, buffer ->
                 for (block in blocks) {
                     val start = block.subtract(shape.pos)
@@ -61,7 +64,7 @@ class RenderUtil {
 
                     if (drawMode == Options.DrawMode.EDGES) {
                         buildOutline(
-                            buffer, pose.pose(), red, green, blue, options.outlineOpacity, x1, y1, z1, x2, y2, z2
+                            buffer, pose, red, green, blue, options.outlineOpacity, lineWidth, x1, y1, z1, x2, y2, z2
                         )
                     } else {
                         buildQuad(
@@ -119,11 +122,12 @@ class RenderUtil {
 
         private fun buildOutline(
             buffer: VertexConsumer,
-            rotatedMatrix: Matrix4fc,
+            pose: PoseStack.Pose,
             red: Float,
             green: Float,
             blue: Float,
             alpha: Float,
+            lineWidth: Float,
             x1: Float,
             y1: Float,
             z1: Float,
@@ -131,35 +135,31 @@ class RenderUtil {
             y2: Float,
             z2: Float
         ) {
-            buffer.addVertex(rotatedMatrix, x1, y1, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y1, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y1, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y1, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y1, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y1, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y1, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y1, z1).setColor(red, green, blue, alpha)
+            // LINES vertex format needs a normal (line direction) and a width on every vertex
+            fun line(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, nx: Float, ny: Float, nz: Float) {
+                buffer.addVertex(pose, ax, ay, az).setColor(red, green, blue, alpha).setNormal(pose, nx, ny, nz)
+                    .setLineWidth(lineWidth)
+                buffer.addVertex(pose, bx, by, bz).setColor(red, green, blue, alpha).setNormal(pose, nx, ny, nz)
+                    .setLineWidth(lineWidth)
+            }
 
-            buffer.addVertex(rotatedMatrix, x1, y2, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y2, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y2, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y2, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y2, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y2, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y2, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y2, z1).setColor(red, green, blue, alpha)
+            // Bottom
+            line(x1, y1, z1, x1, y1, z2, 0f, 0f, 1f)
+            line(x1, y1, z2, x2, y1, z2, 1f, 0f, 0f)
+            line(x2, y1, z2, x2, y1, z1, 0f, 0f, -1f)
+            line(x2, y1, z1, x1, y1, z1, -1f, 0f, 0f)
 
-            buffer.addVertex(rotatedMatrix, x1, y1, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y2, z1).setColor(red, green, blue, alpha)
+            // Top
+            line(x1, y2, z1, x1, y2, z2, 0f, 0f, 1f)
+            line(x1, y2, z2, x2, y2, z2, 1f, 0f, 0f)
+            line(x2, y2, z2, x2, y2, z1, 0f, 0f, -1f)
+            line(x2, y2, z1, x1, y2, z1, -1f, 0f, 0f)
 
-            buffer.addVertex(rotatedMatrix, x2, y1, z1).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y2, z1).setColor(red, green, blue, alpha)
-
-            buffer.addVertex(rotatedMatrix, x2, y1, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x2, y2, z2).setColor(red, green, blue, alpha)
-
-            buffer.addVertex(rotatedMatrix, x1, y1, z2).setColor(red, green, blue, alpha)
-            buffer.addVertex(rotatedMatrix, x1, y2, z2).setColor(red, green, blue, alpha)
+            // Vertical edges
+            line(x1, y1, z1, x1, y2, z1, 0f, 1f, 0f)
+            line(x2, y1, z1, x2, y2, z1, 0f, 1f, 0f)
+            line(x2, y1, z2, x2, y2, z2, 0f, 1f, 0f)
+            line(x1, y1, z2, x1, y2, z2, 0f, 1f, 0f)
         }
     }
 }
