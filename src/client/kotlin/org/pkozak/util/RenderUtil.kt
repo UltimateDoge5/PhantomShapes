@@ -7,22 +7,24 @@ import net.minecraft.client.render.Tessellator
 import net.minecraft.client.render.VertexFormat.DrawMode
 import net.minecraft.client.render.VertexFormats
 import net.minecraft.util.math.Vec3d
-import org.joml.Matrix4f
+import org.joml.identity4f
 import org.pkozak.Options
 import org.pkozak.PhantomShapesClient.logger
 import org.pkozak.PhantomShapesClient.options
 import org.pkozak.shape.Shape
+import org.joml.Matrix4f
 
 class RenderUtil {
     companion object {
+        private val identity = identity4f()
+
         /** Responsible for rendering the shapes if no buffers/caches are present or when data has changed and a rerender is necessary. */
         fun populateShapeBuffer(
             tessellator: Tessellator,
-            positionMatrix: Matrix4f,
             drawMode: Options.DrawMode,
             blocks: List<Vec3d>,
             shape: Shape,
-            bufferCache: MutableMap<String, VertexBuffer>
+            vertexBuffer: VertexBuffer
         ) {
             require(drawMode == Options.DrawMode.EDGES || drawMode == Options.DrawMode.FACES) {
                 "drawMode parameter must be either EDGES or FACES"
@@ -62,22 +64,13 @@ class RenderUtil {
 
                 if (drawMode == Options.DrawMode.EDGES) {
                     buildOutline(
-                        buffer, positionMatrix, red, green, blue, options.outlineOpacity, x1, y1, z1, x2, y2, z2
+                        buffer, red, green, blue, options.outlineOpacity, x1, y1, z1, x2, y2, z2
                     )
                 } else {
                     buildQuad(
-                        buffer, positionMatrix, red, green, blue, options.fillOpacity, x1, y1, z1, x2, y2, z2
+                        buffer, red, green, blue, options.fillOpacity, x1, y1, z1, x2, y2, z2
                     )
                 }
-            }
-
-            // If we are re-rendering, make a new static buffer, if we are reordering re-use the old one
-            val vertexBuffer = if (shape.shouldRerender || !bufferCache.containsKey(shape.name)) {
-                val vbo = VertexBuffer(GlUsage.STATIC_WRITE)
-                bufferCache[shape.name] = vbo
-                vbo
-            } else {
-                bufferCache[shape.name]!!
             }
 
             vertexBuffer.bind()
@@ -87,7 +80,6 @@ class RenderUtil {
 
         private fun buildQuad(
             buffer: BufferBuilder,
-            matrix: Matrix4f,
             red: Float,
             green: Float,
             blue: Float,
@@ -99,40 +91,39 @@ class RenderUtil {
             y2: Float,
             z2: Float
         ) {
-            buffer.vertex(matrix, x1, y2, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z1).color(red, green, blue, alpha)
 
-            buffer.vertex(matrix, x1, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z2).color(red, green, blue, alpha)
 
-            buffer.vertex(matrix, x2, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z1).color(red, green, blue, alpha)
 
-            buffer.vertex(matrix, x2, y2, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z1).color(red, green, blue, alpha)
 
-            buffer.vertex(matrix, x1, y2, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z2).color(red, green, blue, alpha)
 
-            buffer.vertex(matrix, x1, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x2, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(matrix, x1, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z2).color(red, green, blue, alpha)
         }
 
         private fun buildOutline(
             buffer: BufferBuilder,
-            rotatedMatrix: Matrix4f,
             red: Float,
             green: Float,
             blue: Float,
@@ -144,35 +135,35 @@ class RenderUtil {
             y2: Float,
             z2: Float
         ) {
-            buffer.vertex(rotatedMatrix, x1, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z1).color(red, green, blue, alpha)
 
-            buffer.vertex(rotatedMatrix, x1, y2, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y2, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y2, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y2, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z1).color(red, green, blue, alpha)
 
-            buffer.vertex(rotatedMatrix, x1, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z1).color(red, green, blue, alpha)
 
-            buffer.vertex(rotatedMatrix, x2, y1, z1).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y2, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z1).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z1).color(red, green, blue, alpha)
 
-            buffer.vertex(rotatedMatrix, x2, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x2, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x2, y2, z2).color(red, green, blue, alpha)
 
-            buffer.vertex(rotatedMatrix, x1, y1, z2).color(red, green, blue, alpha)
-            buffer.vertex(rotatedMatrix, x1, y2, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y1, z2).color(red, green, blue, alpha)
+            buffer.vertex(identity, x1, y2, z2).color(red, green, blue, alpha)
         }
     }
 }

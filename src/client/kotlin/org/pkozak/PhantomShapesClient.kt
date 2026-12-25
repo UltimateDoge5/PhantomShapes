@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.MinecraftClient
 import net.minecraft.client.gl.ShaderProgramKeys
 import net.minecraft.client.gl.VertexBuffer
+import net.minecraft.client.gl.GlUsage
 import net.minecraft.client.option.KeyBinding
 import net.minecraft.client.render.Tessellator
 import net.minecraft.client.util.InputUtil
@@ -42,18 +43,10 @@ object PhantomShapesClient : ClientModInitializer {
     var overwriteProtection = false
 
     private var shapes = mutableListOf<Shape>()
-    private var shapeBlockCache = mutableMapOf<String, List<Vec3d>>()
 
     // Make two buffers, one for each draw mode
     private var quadVboMap = mutableMapOf<String, VertexBuffer>()
     private var outlineVboMap = mutableMapOf<String, VertexBuffer>()
-
-    private const val POSITION_THRESHOLD: Double = 0.04 // Minimum distance change to trigger re-sort
-    private const val ROTATION_THRESHOLD: Double = 0.5 // Minimum rotation angle change to trigger re-sort
-
-    private var lastCameraPosition: Vec3d? = null
-    private var lastCameraYaw = 0f
-    private var lastCameraPitch = 0f
 
     private var menuKeyBinding = KeyBindingHelper.registerKeyBinding(
         KeyBinding(
@@ -85,36 +78,8 @@ object PhantomShapesClient : ClientModInitializer {
 
             val camera = context.camera()
 
-            if (options.drawMode != Options.DrawMode.EDGES && needsResort(camera.pos, camera.yaw, camera.pitch)) {
-                // Sort shapes from farthest to nearest to ensure correct rendering order to retain correct transparency
-                // when looking through multiple shapes
-                shapes.sortWith { shape1, shape2 ->
-                    val dist1: Double = shape1.pos.distanceTo(camera.pos)
-                    val dist2: Double = shape2.pos.distanceTo(camera.pos)
-                    dist2.compareTo(dist1)
-                }
-
-                val frustum = context.frustum()!!
-                for (shape in shapes) {
-                    val distance = shape.pos.distanceTo(camera.pos)
-                    val renderDistance = MinecraftClient.getInstance().options.viewDistance.value * 16
-
-                    // Skip rendering if the shape is disabled or too far away
-                    if (!shape.enabled || distance > renderDistance) continue
-
-                    // Check if the shape is visible in the frustum
-                    if (!frustum.isVisible(shape.getBoundingBox())) continue
-                    shape.shouldReorder = true
-                }
-            }
-
-            context.matrixStack()!!.push()
-            RenderSystem.enableBlend()
-            RenderSystem.enableCull()
-            RenderSystem.depthMask(true)
-            RenderSystem.enableDepthTest()
-            RenderSystem.depthFunc(GL11.GL_LEQUAL)
-            RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR)
+            // Sort shapes from farthest to nearest to ensure correct rendering order to retain correct transparency if multiple shapes are in view
+            shapes.sortByDescending { it.pos.squaredDistanceTo(camera.pos) }
 
             for (shape in shapes) {
                 val distance = shape.pos.distanceTo(context.camera().pos)
@@ -122,14 +87,9 @@ object PhantomShapesClient : ClientModInitializer {
 
                 // Skip rendering if the shape is disabled or too far away
                 if (!shape.enabled || distance > renderDistance) continue
-                renderShape(context, shape)
+                if (shape.shouldRerender) buildShape(shape)
+                drawShape(context, shape)
             }
-
-            updateLastCameraState(camera.pos, camera.yaw, camera.pitch)
-
-            RenderSystem.disableBlend()
-            RenderSystem.disableDepthTest()
-            context.matrixStack()!!.pop()
         }
 
         // Listen for block break events to update rendered shape blocks
@@ -161,20 +121,16 @@ object PhantomShapesClient : ClientModInitializer {
 
         ServerWorldEvents.UNLOAD.register(ServerWorldEvents.Unload { _, _ ->
             logger.info("Unloading shapes and buffers")
-            quadVboMap.clear()
-            outlineVboMap.clear()
+            client.execute { closeAllBuffers() }
             shapes.clear()
-            shapeBlockCache.clear()
             overwriteProtection = false
             loaded = false
         })
 
         ClientPlayConnectionEvents.DISCONNECT.register(ClientPlayConnectionEvents.Disconnect { _, _ ->
             logger.info("Disconnected from server, clearing shapes and buffers")
-            quadVboMap.clear()
-            outlineVboMap.clear()
+            closeAllBuffers()
             shapes.clear()
-            shapeBlockCache.clear()
             overwriteProtection = false
             loaded = false
         })
@@ -195,7 +151,10 @@ object PhantomShapesClient : ClientModInitializer {
             }
 
             while (rerenderShapesKeyBinding.wasPressed()) {
-                rerenderAllShapes()
+                if (client.world == null) return
+                for (shape in shapes) {
+                    shape.shouldRerender = true
+                }
                 client.player?.sendMessage(
                     Text.literal("Re-rendered all shapes"), true
                 )
@@ -203,125 +162,150 @@ object PhantomShapesClient : ClientModInitializer {
         })
     }
 
-    private fun renderShape(context: WorldRenderContext, shape: Shape) {
-        val camera = context.camera()
-        val transformedPosition = shape.pos.subtract(camera.pos)
+    private fun buildShape(shape: Shape) {
+        val tessellator = Tessellator.getInstance()
 
-        val matrixStack = MatrixStack()
-        matrixStack.multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.pitch))
-        matrixStack.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(camera.yaw + 180.0f))
-        matrixStack.translate(transformedPosition.x, transformedPosition.y, transformedPosition.z)
+        var blockList = shape.generateTransformedBlocks().toList()
 
-        // If the shape is not in the cache or a rerender is requested, generate the blocks
-        if (shape.shouldRerender || shape.shouldReorder) {
-            val positionMatrix = context.matrixStack()!!.peek().positionMatrix
-            val tessellator = Tessellator.getInstance()
-
-            // If the shape is not in the cache or a rerender is requested, generate the blocks
-            val blocks: List<Vec3d> = if (shapeBlockCache.containsKey(shape.name) && shape.shouldReorder) {
-                shape.shouldReorder = false
-                shapeBlockCache[shape.name]!!
-            } else {
-                var blockList = shape.generateTransformedBlocks().toList()
-
-                // No need for this to happen while reordering, only way for this to change is a block placement/breakage
-                // Such events trigger a re-render
-                if (!options.drawOnBlocks) {
-                    blockList = blockList.filter { block ->
-                        val blockPos = BlockPos(block.x.toInt(), block.y.toInt(), block.z.toInt())
-                        val blockState = client.world?.getBlockState(blockPos) ?: return@filter false
-                        blockState.isAir || blockState.isReplaceable
-                    }
-                }
-
-                shapeBlockCache[shape.name] = blockList
-                blockList
-            }.sortedBy { it.squaredDistanceTo(camera.pos) } // Sort the blocks by distance to the camera
-
-
-            shape.blockAmount = blocks.size
-
-            // Build outlines for each block
-            if (options.drawMode != Options.DrawMode.FACES && !shape.shouldReorder) {
-                RenderUtil.populateShapeBuffer(
-                    tessellator,
-                    positionMatrix,
-                    Options.DrawMode.EDGES,
-                    blocks,
-                    shape,
-                    outlineVboMap,
-                )
+        // No need for this to happen while reordering, only way for this to change is a block placement/breakage
+        // Such events trigger a re-render
+        if (!options.drawOnBlocks) {
+            blockList = blockList.filter { block ->
+                val blockPos = BlockPos(block.x.toInt(), block.y.toInt(), block.z.toInt())
+                val blockState = client.world?.getBlockState(blockPos) ?: return@filter false
+                blockState.isAir || blockState.isReplaceable
             }
-
-            if (options.drawMode != Options.DrawMode.EDGES) {
-                RenderUtil.populateShapeBuffer(
-                    tessellator,
-                    positionMatrix,
-                    Options.DrawMode.FACES,
-                    blocks,
-                    shape,
-                    quadVboMap,
-                )
-            }
-
-            shape.shouldRerender = false
         }
 
-        val positionMatrix = matrixStack.peek().positionMatrix
+        // Could happen that everything is filtered out
+        if (blockList.isEmpty()) return;
+        shape.blockAmount = blockList.size
+
+        // Build outlines for each block
+        if (options.drawMode != Options.DrawMode.FACES) {
+            val vertexBuffer = outlineVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
+                outlineVboMap[shape.name] = it
+            }
+
+            RenderUtil.populateShapeBuffer(
+                tessellator,
+                Options.DrawMode.EDGES,
+                blockList,
+                shape,
+                vertexBuffer,
+            )
+        }
+
+        if (options.drawMode != Options.DrawMode.EDGES) {
+            val vertexBuffer = quadVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
+                quadVboMap[shape.name] = it
+            }
+
+            RenderUtil.populateShapeBuffer(
+                tessellator,
+                Options.DrawMode.FACES,
+                blockList,
+                shape,
+                vertexBuffer,
+            )
+        }
+
+        shape.shouldRerender = false
+    }
+
+    private fun drawShape(context: WorldRenderContext, shape: Shape) {
+        val camera = context.camera()
+
+        val modelView = MatrixStack().apply {
+            multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.pitch))
+            multiply(RotationAxis.POSITIVE_Y.rotationDegrees(camera.yaw + 180.0f))
+            translate(shape.pos.x - camera.pos.x, shape.pos.y - camera.pos.y, shape.pos.z - camera.pos.z)
+        }.peek().positionMatrix
+
+        RenderSystem.enableCull()
+        RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR)
 
         if (options.drawMode != Options.DrawMode.EDGES && quadVboMap[shape.name] != null) {
-            quadVboMap[shape.name]!!.bind()
-            quadVboMap[shape.name]!!.draw(
-                positionMatrix,
+            val vbo = quadVboMap[shape.name]!!
+            vbo.bind()
+
+            RenderSystem.enableDepthTest()
+            RenderSystem.depthFunc(GL11.GL_LEQUAL)
+            RenderSystem.depthMask(true)
+            RenderSystem.disableBlend()
+            RenderSystem.colorMask(false, false, false, false)
+
+            // Draw the depth test first
+            vbo.draw(
+                modelView,
                 RenderSystem.getProjectionMatrix(),
                 RenderSystem.getShader()
             )
+
+            RenderSystem.colorMask(true, true, true, true)
+            RenderSystem.enableBlend()
+            RenderSystem.depthMask(false)
+            RenderSystem.depthFunc(GL11.GL_EQUAL)
+
+            // Draw the color part of the shape
+            vbo.draw(
+                modelView,
+                RenderSystem.getProjectionMatrix(),
+                RenderSystem.getShader()
+            )
+
+            RenderSystem.depthMask(true)
+            RenderSystem.depthFunc(GL11.GL_LEQUAL)
+
             VertexBuffer.unbind()
         }
 
         if (options.drawMode != Options.DrawMode.FACES && outlineVboMap[shape.name] != null) {
             val outlineVbo = outlineVboMap[shape.name]!!
             outlineVbo.bind()
+
+            RenderSystem.enableDepthTest()
+            RenderSystem.enableBlend()
+            RenderSystem.depthMask(true)
+            RenderSystem.depthFunc(GL11.GL_LEQUAL)
+
             outlineVbo.draw(
-                positionMatrix,
+                modelView,
                 RenderSystem.getProjectionMatrix(),
                 RenderSystem.getShader()
             )
             VertexBuffer.unbind()
         }
+
+        RenderSystem.colorMask(true, true, true, true)
+        RenderSystem.depthMask(true)
+        RenderSystem.depthFunc(GL11.GL_LEQUAL)
+        RenderSystem.disableBlend()
+        RenderSystem.disableDepthTest()
+        RenderSystem.disableCull()
     }
 
-    private fun needsResort(currentPos: Vec3d, currentYaw: Float, currentPitch: Float): Boolean {
-        if (lastCameraPosition == null) {
-            updateLastCameraState(currentPos, currentYaw, currentPitch)
-            return false
-        }
-        val distanceMoved = currentPos.distanceTo(lastCameraPosition)
-        val yawChange = abs((currentYaw - lastCameraYaw).toDouble()).toFloat()
-        val pitchChange = abs((currentPitch - lastCameraPitch).toDouble()).toFloat()
-
-        return distanceMoved > POSITION_THRESHOLD || yawChange > ROTATION_THRESHOLD || pitchChange > ROTATION_THRESHOLD
-    }
-
-    private fun updateLastCameraState(position: Vec3d, yaw: Float, pitch: Float) {
-        this.lastCameraPosition = position
-        this.lastCameraYaw = yaw
-        this.lastCameraPitch = pitch
-    }
-
-    fun rerenderAllShapes() {
-        if (client.world == null) return
-        for (shape in shapes) {
-            shape.shouldRerender = true
-        }
-    }
-
-    /** Get rid of unused buffers when shape's name got changed */
+    /** Remove buffers for shapes that no longer exist in the shape list */
     fun cleanupBuffers() {
-        val shapeNames = shapes.map { it.name }
-        quadVboMap.keys.removeIf { it !in shapeNames }
-        outlineVboMap.keys.removeIf { it !in shapeNames }
-        shapeBlockCache.keys.removeIf { it !in shapeNames }
+        val shapeNames = shapes.map { it.name }.toSet()
+        for (key in quadVboMap.keys.toList()) {
+            if (key !in shapeNames) {
+                quadVboMap.remove(key)?.takeIf { !it.isClosed }?.close()
+            }
+        }
+        for (key in outlineVboMap.keys.toList()) {
+            if (key !in shapeNames) {
+                outlineVboMap.remove(key)?.takeIf { !it.isClosed }?.close()
+            }
+        }
+    }
+
+    /** General cleanup before the mod or a world unloads */
+    private fun closeAllBuffers() {
+        quadVboMap.values.forEach { if (!it.isClosed) it.close() }
+        outlineVboMap.values.forEach { if (!it.isClosed) it.close() }
+        quadVboMap.clear()
+        outlineVboMap.clear()
     }
 
     private fun loadShapes() {
