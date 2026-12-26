@@ -9,6 +9,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.round
 import kotlin.math.sin
+import kotlin.math.PI
 
 class Torus(
     override var name: String,
@@ -23,16 +24,20 @@ class Torus(
     override fun generateBlocks(): MutableSet<Vec3d> {
         val blocks = mutableSetOf<Vec3d>()
 
-        // Scale the steps with the radius (steps into two variables for more efficient loops)
-        val radialSteps = max(200, radius * 20)
-        val tubularSteps = max(200, minorRadius * 20)
+        // Scale the steps dynamically based on the circumference.
+        // The radial should be always larger than the tubular, for a nice result.
+        val radialSteps = max(16, round(2 * PI * (radius + minorRadius)).toInt())
+        val tubularSteps = max(8, round(2 * PI * minorRadius).toInt())
 
         for (i in 0 until radialSteps) {
             val u = 2 * Math.PI * i / radialSteps
+            val cosU = cos(u)
+            val sinU = sin(u)
             for (j in 0 until tubularSteps) {
                 val v = 2 * Math.PI * j / tubularSteps
-                val x = (radius + minorRadius * cos(v)) * cos(u)
-                val y = (radius + minorRadius * cos(v)) * sin(u)
+                val cosV = cos(v)
+                val x = (radius + minorRadius * cosV) * cosU
+                val y = (radius + minorRadius * cosV) * sinU
                 val z = minorRadius * sin(v)
                 blocks.add(Vec3d(round(pos.x + x), round(pos.y + y), round(pos.z + z)))
             }
