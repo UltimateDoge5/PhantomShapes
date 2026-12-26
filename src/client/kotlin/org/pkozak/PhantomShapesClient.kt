@@ -11,9 +11,9 @@ import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.MinecraftClient
+import net.minecraft.client.gl.GlUsage
 import net.minecraft.client.gl.ShaderProgramKeys
 import net.minecraft.client.gl.VertexBuffer
-import net.minecraft.client.gl.GlUsage
 import net.minecraft.client.option.KeyBinding
 import net.minecraft.client.render.Tessellator
 import net.minecraft.client.util.InputUtil
@@ -22,7 +22,6 @@ import net.minecraft.text.Text
 import net.minecraft.util.ActionResult
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.RotationAxis
-import net.minecraft.util.math.Vec3d
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
 import org.pkozak.screen.ShapesScreen
@@ -31,7 +30,6 @@ import org.pkozak.util.RenderUtil
 import org.pkozak.util.SavedDataManager
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import kotlin.math.abs
 
 
 object PhantomShapesClient : ClientModInitializer {
@@ -151,10 +149,7 @@ object PhantomShapesClient : ClientModInitializer {
             }
 
             while (rerenderShapesKeyBinding.wasPressed()) {
-                if (client.world == null) return
-                for (shape in shapes) {
-                    shape.shouldRerender = true
-                }
+                rerenderAllShapes()
                 client.player?.sendMessage(
                     Text.literal("Re-rendered all shapes"), true
                 )
@@ -167,7 +162,7 @@ object PhantomShapesClient : ClientModInitializer {
 
         var blockList = shape.generateTransformedBlocks().toList()
 
-        // No need for this to happen while reordering, only way for this to change is a block placement/breakage
+        // No need for this to happen while reordering, the only way for this to change is a block placement/breakage
         // Such events trigger a re-render
         if (!options.drawOnBlocks) {
             blockList = blockList.filter { block ->
@@ -177,12 +172,10 @@ object PhantomShapesClient : ClientModInitializer {
             }
         }
 
-        // Could happen that everything is filtered out
-        if (blockList.isEmpty()) return;
         shape.blockAmount = blockList.size
 
         // Build outlines for each block
-        if (options.drawMode != Options.DrawMode.FACES) {
+        if (options.drawMode != Options.DrawMode.FACES && shape.blockAmount > 0) {
             val vertexBuffer = outlineVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
                 outlineVboMap[shape.name] = it
             }
@@ -196,7 +189,7 @@ object PhantomShapesClient : ClientModInitializer {
             )
         }
 
-        if (options.drawMode != Options.DrawMode.EDGES) {
+        if (options.drawMode != Options.DrawMode.EDGES && shape.blockAmount > 0) {
             val vertexBuffer = quadVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
                 quadVboMap[shape.name] = it
             }
@@ -306,6 +299,13 @@ object PhantomShapesClient : ClientModInitializer {
         outlineVboMap.values.forEach { if (!it.isClosed) it.close() }
         quadVboMap.clear()
         outlineVboMap.clear()
+    }
+
+    fun rerenderAllShapes() {
+        if (client.world == null) return
+        for (shape in shapes) {
+            shape.shouldRerender = true
+        }
     }
 
     private fun loadShapes() {

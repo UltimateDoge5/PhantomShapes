@@ -6,7 +6,6 @@ import net.minecraft.client.render.Tessellator
 import net.minecraft.client.render.VertexFormat.DrawMode
 import net.minecraft.client.render.VertexFormats
 import net.minecraft.util.math.Vec3d
-import org.joml.identity4f
 import org.pkozak.Options
 import org.pkozak.PhantomShapesClient.logger
 import org.pkozak.PhantomShapesClient.options

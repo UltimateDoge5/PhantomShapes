@@ -20,6 +20,7 @@ import org.pkozak.ui.input.ShapeInputGenerator
 import org.pkozak.ui.input.ShapePropertyInput
 import org.pkozak.ui.input.ShapePropertyInput.Constraint
 import java.awt.Color
+import kotlin.math.floor
 
 class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShape: Shape?) :
     Screen(Text.literal("Shape editor")) {
@@ -59,19 +60,19 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
         xCoordsInput =
             ShapePropertyInput(client!!.textRenderer, width / 3 - 25 - 54, 100, "X coordinate")
         xCoordsInput!!.setPlaceholder(Text.literal("X"))
-        xCoordsInput!!.text = client?.player?.x?.toInt().toString()
+        xCoordsInput!!.text = floor(client?.player?.x!!).toInt().toString()
         xCoordsInput!!.constraints = null
 
         yCoordsInput =
             ShapePropertyInput(client!!.textRenderer, width / 3 - 25, 100, "Y coordinate")
         yCoordsInput!!.setPlaceholder(Text.literal("Y"))
-        yCoordsInput!!.text = client?.player?.y?.toInt().toString()
+        yCoordsInput!!.text = floor(client?.player?.y!!).toInt().toString()
         yCoordsInput!!.constraints = null
 
         zCoordsInput =
             ShapePropertyInput(client!!.textRenderer, width / 3 - 25 + 54, 100, "Z coordinate")
         zCoordsInput!!.setPlaceholder(Text.literal("Z"))
-        zCoordsInput!!.text = client?.player?.z?.toInt().toString()
+        zCoordsInput!!.text = floor(client?.player?.z!!).toInt().toString()
         zCoordsInput!!.constraints = null
 
         // Color inputs
@@ -108,9 +109,9 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
             .dimensions(width / 2 + 5, 200, 200, 20).build()
 
         centerBtn = IconButton.Builder {
-            xCoordsInput!!.text = client?.player?.x?.toInt().toString()
-            yCoordsInput!!.text = client?.player?.y?.toInt().toString()
-            zCoordsInput!!.text = client?.player?.z?.toInt().toString()
+            xCoordsInput!!.text = floor(client?.player?.x!!).toInt().toString()
+            yCoordsInput!!.text = floor(client?.player?.y!!).toInt().toString()
+            zCoordsInput!!.text = floor(client?.player?.z!!).toInt().toString()
         }
             .dimensions(width / 3 - 25 + 108, 100, 20, 20)
             .tooltip(Tooltip.of(Text.literal("Center the shape on player position")))
