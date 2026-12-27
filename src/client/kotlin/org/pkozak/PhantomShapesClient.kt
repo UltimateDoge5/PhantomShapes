@@ -24,12 +24,14 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.RotationAxis
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
+import org.pkozak.render.ShapeMesh
+import org.pkozak.render.ShapeRenderer
 import org.pkozak.screen.ShapesScreen
 import org.pkozak.shape.Shape
-import org.pkozak.util.RenderUtil
 import org.pkozak.util.SavedDataManager
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import kotlin.math.roundToInt
 
 
 object PhantomShapesClient : ClientModInitializer {
@@ -166,41 +168,40 @@ object PhantomShapesClient : ClientModInitializer {
         // Such events trigger a re-render
         if (!options.drawOnBlocks) {
             blockList = blockList.filter { block ->
-                val blockPos = BlockPos(block.x.toInt(), block.y.toInt(), block.z.toInt())
+                val blockPos = BlockPos(block.x.roundToInt(), block.y.roundToInt(), block.z.roundToInt())
                 val blockState = client.world?.getBlockState(blockPos) ?: return@filter false
                 blockState.isAir || blockState.isReplaceable
             }
         }
 
         shape.blockAmount = blockList.size
+        if (blockList.isEmpty()) {
+            // TODO: Clear the buffers or mark as empty in cache
+            return
+        }
+
+        val origin = BlockPos(shape.pos.x.roundToInt(), shape.pos.y.roundToInt(), shape.pos.z.roundToInt())
+        val blocks = blockList.mapTo(HashSet()) { pos ->
+            BlockPos(pos.x.roundToInt(), pos.y.roundToInt(), pos.z.roundToInt())
+        }
+        val mesh = ShapeMesh.build(origin, blocks, options.blockSize)
+        logger.info("Emitted mesh for ${shape.name} with ${mesh.faceVertices.size / 12} faces and ${mesh.edgeVertices.size / 6} edges")
 
         // Build outlines for each block
-        if (options.drawMode != Options.DrawMode.FACES && shape.blockAmount > 0) {
+        if (options.drawMode != Options.DrawMode.FACES) {
             val vertexBuffer = outlineVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
                 outlineVboMap[shape.name] = it
             }
 
-            RenderUtil.populateShapeBuffer(
-                tessellator,
-                Options.DrawMode.EDGES,
-                blockList,
-                shape,
-                vertexBuffer,
-            )
+            ShapeRenderer.uploadEdges(tessellator, mesh, shape.color, vertexBuffer)
         }
 
-        if (options.drawMode != Options.DrawMode.EDGES && shape.blockAmount > 0) {
+        if (options.drawMode != Options.DrawMode.EDGES) {
             val vertexBuffer = quadVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
                 quadVboMap[shape.name] = it
             }
 
-            RenderUtil.populateShapeBuffer(
-                tessellator,
-                Options.DrawMode.FACES,
-                blockList,
-                shape,
-                vertexBuffer,
-            )
+            ShapeRenderer.uploadFaces(tessellator, mesh, shape.color, vertexBuffer)
         }
 
         shape.shouldRerender = false
@@ -230,9 +231,7 @@ object PhantomShapesClient : ClientModInitializer {
 
             // Draw the depth test first
             vbo.draw(
-                modelView,
-                RenderSystem.getProjectionMatrix(),
-                RenderSystem.getShader()
+                modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader()
             )
 
             RenderSystem.colorMask(true, true, true, true)
@@ -242,9 +241,7 @@ object PhantomShapesClient : ClientModInitializer {
 
             // Draw the color part of the shape
             vbo.draw(
-                modelView,
-                RenderSystem.getProjectionMatrix(),
-                RenderSystem.getShader()
+                modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader()
             )
 
             RenderSystem.depthMask(true)
@@ -263,9 +260,7 @@ object PhantomShapesClient : ClientModInitializer {
             RenderSystem.depthFunc(GL11.GL_LEQUAL)
 
             outlineVbo.draw(
-                modelView,
-                RenderSystem.getProjectionMatrix(),
-                RenderSystem.getShader()
+                modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader()
             )
             VertexBuffer.unbind()
         }
