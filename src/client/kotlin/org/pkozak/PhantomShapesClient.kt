@@ -45,10 +45,10 @@ object PhantomShapesClient : ClientModInitializer {
     private var shapes = mutableListOf<Shape>()
     private var shapeCache = HashMap<Shape, ShapeCache>()
 
-    private var menuKeyBinding = KeyBindingHelper.registerKeyBinding(
-        KeyBinding(
-            "key.phantomshapes.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, "category.phantomshapes.controls"
-        )
+    private const val KEY_CATEGORY = "category.phantomshapes.controls"
+
+    private val menuKeyBinding = KeyBindingHelper.registerKeyBinding(
+        KeyBinding("key.phantomshapes.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, KEY_CATEGORY)
     )
 
     private val toggleRenderKeyBinding = KeyBindingHelper.registerKeyBinding(
@@ -56,16 +56,16 @@ object PhantomShapesClient : ClientModInitializer {
             "key.phantomshapes.toggle_render",
             InputUtil.Type.KEYSYM,
             GLFW.GLFW_KEY_UNKNOWN,
-            "category.phantomshapes.controls"
+            KEY_CATEGORY
         )
     )
 
-    private var rerenderShapesKeyBinding = KeyBindingHelper.registerKeyBinding(
+    private val rerenderShapesKeyBinding = KeyBindingHelper.registerKeyBinding(
         KeyBinding(
             "key.phantomshapes.rerender_shapes",
             InputUtil.Type.KEYSYM,
             GLFW.GLFW_KEY_UNKNOWN,
-            "category.phantomshapes.controls"
+            KEY_CATEGORY
         )
     )
 
@@ -126,7 +126,8 @@ object PhantomShapesClient : ClientModInitializer {
                 if (!shape.enabled) continue
 
                 // Skip rendering if the shape is disabled or too far away
-                val bounds = shapeCache.getOrPut(shape) { ShapeCache() }.getBoundingBox()
+                val cache = shapeCache.getOrPut(shape) { ShapeCache() }
+                val bounds = cache.getBoundingBox()
                 if (bounds !== null) {
                     // Get the distance between the nearest block of the shape to the camera
                     val dx = maxOf(bounds.minX - camera.pos.x, 0.0, camera.pos.x - bounds.maxX)
@@ -139,14 +140,14 @@ object PhantomShapesClient : ClientModInitializer {
                 if (bounds != null && frustum != null && !frustum.isVisible(bounds)) continue
 
                 // If the built shape has nothing to render, skip
-                if (!buildShape(shape)) continue
-                drawShape(context, shape)
+                if (!buildShape(shape, cache)) continue
+                drawShape(context, shape, cache)
             }
         }
 
         // Listen for block break events to update rendered shape blocks
         ClientPlayerBlockBreakEvents.AFTER.register { _, _, blockPos, _ ->
-            if (!options.renderShapes || options.drawOnBlocks) return@register
+            if (options.drawOnBlocks) return@register
             for (cache in shapeCache.values) {
                 cache.checkVisibility(client, blockPos)
             }
@@ -154,7 +155,7 @@ object PhantomShapesClient : ClientModInitializer {
 
         // Listen for block place events to update rendered shape blocks
         UseBlockCallback.EVENT.register { _, _, _, hitResult ->
-            if (!options.renderShapes || options.drawOnBlocks) return@register ActionResult.PASS
+            if (options.drawOnBlocks) return@register ActionResult.PASS
             for (cache in shapeCache.values) {
                 cache.checkVisibility(client, hitResult.blockPos)
             }
@@ -206,10 +207,7 @@ object PhantomShapesClient : ClientModInitializer {
         })
     }
 
-    private fun buildShape(shape: Shape): Boolean {
-        val tessellator = Tessellator.getInstance()
-        val cache = shapeCache.getOrPut(shape) { ShapeCache() }
-
+    private fun buildShape(shape: Shape, cache: ShapeCache): Boolean {
         if (cache.needsGeometry) {
             val blockSet = shape.generateTransformedBlocks().map { vec3d ->
                 BlockPos(vec3d.x.roundToInt(), vec3d.y.roundToInt(), vec3d.z.roundToInt())
@@ -218,7 +216,7 @@ object PhantomShapesClient : ClientModInitializer {
         }
 
         // The mesh will be empty, so skip for clarity. Buffer builders throw if provided no vertex positions.
-        if (cache.getBlocks(options.drawOnBlocks).isEmpty()) return false
+        if (cache.blockAmount(options.drawOnBlocks) == 0) return false
 
         if (cache.needsMesh) {
             val origin = BlockPos(shape.pos.x.roundToInt(), shape.pos.y.roundToInt(), shape.pos.z.roundToInt())
@@ -229,6 +227,7 @@ object PhantomShapesClient : ClientModInitializer {
 
         // If we had any blocks, there will be always something to draw
         if (cache.needsBuffers) {
+            val tessellator = Tessellator.getInstance()
             if (options.drawMode != Options.DrawMode.FACES)
                 ShapeRenderer.uploadEdges(tessellator, cache.mesh!!, shape.color, cache.edgeBuffer)
 
@@ -240,9 +239,8 @@ object PhantomShapesClient : ClientModInitializer {
         return true
     }
 
-    private fun drawShape(context: WorldRenderContext, shape: Shape) {
+    private fun drawShape(context: WorldRenderContext, shape: Shape, cache: ShapeCache) {
         val camera = context.camera()
-        val cache = shapeCache[shape]!! // A `buildShape()` must have taken place before a draw call
 
         val modelView = MatrixStack().apply {
             multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.pitch))
