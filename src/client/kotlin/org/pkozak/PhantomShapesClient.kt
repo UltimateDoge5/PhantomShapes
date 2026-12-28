@@ -11,7 +11,6 @@ import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.MinecraftClient
-import net.minecraft.client.gl.GlUsage
 import net.minecraft.client.gl.ShaderProgramKeys
 import net.minecraft.client.gl.VertexBuffer
 import net.minecraft.client.option.KeyBinding
@@ -24,6 +23,7 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.RotationAxis
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
+import org.pkozak.render.ShapeCache
 import org.pkozak.render.ShapeMesh
 import org.pkozak.render.ShapeRenderer
 import org.pkozak.screen.ShapesScreen
@@ -43,10 +43,7 @@ object PhantomShapesClient : ClientModInitializer {
     var overwriteProtection = false
 
     private var shapes = mutableListOf<Shape>()
-
-    // Make two buffers, one for each draw mode
-    private var quadVboMap = mutableMapOf<String, VertexBuffer>()
-    private var outlineVboMap = mutableMapOf<String, VertexBuffer>()
+    private var shapeCache = HashMap<Shape, ShapeCache>()
 
     private var menuKeyBinding = KeyBindingHelper.registerKeyBinding(
         KeyBinding(
@@ -72,6 +69,31 @@ object PhantomShapesClient : ClientModInitializer {
         )
     )
 
+    fun invalidateGeometry(shape: Shape) {
+        shapeCache[shape]?.markGeometryDirty()
+    }
+
+    fun invalidateBuffers(shape: Shape) {
+        shapeCache[shape]?.markBuffersDirty()
+    }
+
+    fun getBlockAmount(shape: Shape): Int {
+        return shapeCache[shape]?.blockAmount ?: -1
+    }
+
+    fun removeShape(shape: Shape) {
+        shapeCache.remove(shape)?.clear()
+        shapes.remove(shape)
+    }
+
+    fun replaceShape(oldShape: Shape, newShape: Shape) {
+        val index = shapes.indexOf(oldShape)
+        if (index >= 0) {
+            shapes[index] = newShape
+        }
+        shapeCache.remove(oldShape)?.clear()
+    }
+
     override fun onInitializeClient() {
         WorldRenderEvents.END.register { context ->
             if (!options.renderShapes) return@register
@@ -87,7 +109,7 @@ object PhantomShapesClient : ClientModInitializer {
 
                 // Skip rendering if the shape is disabled or too far away
                 if (!shape.enabled || distance > renderDistance) continue
-                if (shape.shouldRerender) buildShape(shape)
+                buildShape(shape)
                 drawShape(context, shape)
             }
         }
@@ -95,21 +117,16 @@ object PhantomShapesClient : ClientModInitializer {
         // Listen for block break events to update rendered shape blocks
         ClientPlayerBlockBreakEvents.AFTER.register { _, _, blockPos, _ ->
             if (!options.renderShapes || options.drawOnBlocks) return@register
-            for (shape in shapes) {
-                if (shape.isInRange(blockPos.x, blockPos.z)) {
-                    shape.shouldRerender = true
-                }
+            for (cache in shapeCache.values) {
+                cache.checkVisibility(client, blockPos)
             }
         }
 
         // Listen for block place events to update rendered shape blocks
         UseBlockCallback.EVENT.register { _, _, _, hitResult ->
             if (!options.renderShapes || options.drawOnBlocks) return@register ActionResult.PASS
-            val blockPos = hitResult.blockPos
-            for (shape in shapes) {
-                if (shape.isInRange(blockPos.x, blockPos.z)) {
-                    shape.shouldRerender = true
-                }
+            for (cache in shapeCache.values) {
+                cache.checkVisibility(client, hitResult.blockPos)
             }
 
             return@register ActionResult.PASS
@@ -121,7 +138,7 @@ object PhantomShapesClient : ClientModInitializer {
 
         ServerWorldEvents.UNLOAD.register(ServerWorldEvents.Unload { _, _ ->
             logger.info("Unloading shapes and buffers")
-            client.execute { closeAllBuffers() }
+            client.execute { clearCache() }
             shapes.clear()
             overwriteProtection = false
             loaded = false
@@ -129,7 +146,7 @@ object PhantomShapesClient : ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register(ClientPlayConnectionEvents.Disconnect { _, _ ->
             logger.info("Disconnected from server, clearing shapes and buffers")
-            closeAllBuffers()
+            clearCache()
             shapes.clear()
             overwriteProtection = false
             loaded = false
@@ -161,54 +178,36 @@ object PhantomShapesClient : ClientModInitializer {
 
     private fun buildShape(shape: Shape) {
         val tessellator = Tessellator.getInstance()
+        val cache = shapeCache.getOrPut(shape) { ShapeCache() }
 
-        var blockList = shape.generateTransformedBlocks().toList()
-
-        // No need for this to happen while reordering, the only way for this to change is a block placement/breakage
-        // Such events trigger a re-render
-        if (!options.drawOnBlocks) {
-            blockList = blockList.filter { block ->
-                val blockPos = BlockPos(block.x.roundToInt(), block.y.roundToInt(), block.z.roundToInt())
-                val blockState = client.world?.getBlockState(blockPos) ?: return@filter false
-                blockState.isAir || blockState.isReplaceable
-            }
+        if (cache.needsGeometry) {
+            val blockSet = shape.generateTransformedBlocks().map { vec3d ->
+                BlockPos(vec3d.x.roundToInt(), vec3d.y.roundToInt(), vec3d.z.roundToInt())
+            }.toSet()
+            cache.setBlocks(blockSet, client, options.drawOnBlocks)
         }
 
-        shape.blockAmount = blockList.size
-        if (blockList.isEmpty()) {
-            // TODO: Clear the buffers or mark as empty in cache
-            return
+        if (cache.needsMesh) {
+            val origin = BlockPos(shape.pos.x.roundToInt(), shape.pos.y.roundToInt(), shape.pos.z.roundToInt())
+            val blocks = cache.getBlocks(options.drawOnBlocks).toHashSet()
+
+            cache.updateMesh(ShapeMesh.build(origin, blocks, options.blockSize))
         }
 
-        val origin = BlockPos(shape.pos.x.roundToInt(), shape.pos.y.roundToInt(), shape.pos.z.roundToInt())
-        val blocks = blockList.mapTo(HashSet()) { pos ->
-            BlockPos(pos.x.roundToInt(), pos.y.roundToInt(), pos.z.roundToInt())
+        if (cache.needsBuffers) {
+            if (options.drawMode != Options.DrawMode.FACES)
+                ShapeRenderer.uploadEdges(tessellator, cache.mesh!!, shape.color, cache.edgeBuffer)
+
+            if (options.drawMode != Options.DrawMode.EDGES)
+                ShapeRenderer.uploadFaces(tessellator, cache.mesh!!, shape.color, cache.faceBuffer)
+
+            cache.markBuffersUploaded()
         }
-        val mesh = ShapeMesh.build(origin, blocks, options.blockSize)
-        logger.info("Emitted mesh for ${shape.name} with ${mesh.faceVertices.size / 12} faces and ${mesh.edgeVertices.size / 6} edges")
-
-        // Build outlines for each block
-        if (options.drawMode != Options.DrawMode.FACES) {
-            val vertexBuffer = outlineVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
-                outlineVboMap[shape.name] = it
-            }
-
-            ShapeRenderer.uploadEdges(tessellator, mesh, shape.color, vertexBuffer)
-        }
-
-        if (options.drawMode != Options.DrawMode.EDGES) {
-            val vertexBuffer = quadVboMap[shape.name] ?: VertexBuffer(GlUsage.STATIC_WRITE).also {
-                quadVboMap[shape.name] = it
-            }
-
-            ShapeRenderer.uploadFaces(tessellator, mesh, shape.color, vertexBuffer)
-        }
-
-        shape.shouldRerender = false
     }
 
     private fun drawShape(context: WorldRenderContext, shape: Shape) {
         val camera = context.camera()
+        val cache = shapeCache[shape]!! // A `buildShape()` must have taken place before a draw call
 
         val modelView = MatrixStack().apply {
             multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.pitch))
@@ -219,9 +218,8 @@ object PhantomShapesClient : ClientModInitializer {
         RenderSystem.enableCull()
         RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR)
 
-        if (options.drawMode != Options.DrawMode.EDGES && quadVboMap[shape.name] != null) {
-            val vbo = quadVboMap[shape.name]!!
-            vbo.bind()
+        if (options.drawMode != Options.DrawMode.EDGES) {
+            cache.faceBuffer.bind()
 
             RenderSystem.enableDepthTest()
             RenderSystem.depthFunc(GL11.GL_LEQUAL)
@@ -230,9 +228,7 @@ object PhantomShapesClient : ClientModInitializer {
             RenderSystem.colorMask(false, false, false, false)
 
             // Draw the depth test first
-            vbo.draw(
-                modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader()
-            )
+            cache.faceBuffer.draw(modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader())
 
             RenderSystem.colorMask(true, true, true, true)
             RenderSystem.enableBlend()
@@ -240,9 +236,7 @@ object PhantomShapesClient : ClientModInitializer {
             RenderSystem.depthFunc(GL11.GL_EQUAL)
 
             // Draw the color part of the shape
-            vbo.draw(
-                modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader()
-            )
+            cache.faceBuffer.draw(modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader())
 
             RenderSystem.depthMask(true)
             RenderSystem.depthFunc(GL11.GL_LEQUAL)
@@ -250,18 +244,15 @@ object PhantomShapesClient : ClientModInitializer {
             VertexBuffer.unbind()
         }
 
-        if (options.drawMode != Options.DrawMode.FACES && outlineVboMap[shape.name] != null) {
-            val outlineVbo = outlineVboMap[shape.name]!!
-            outlineVbo.bind()
+        if (options.drawMode != Options.DrawMode.FACES) {
+            cache.edgeBuffer.bind()
 
             RenderSystem.enableDepthTest()
             RenderSystem.enableBlend()
             RenderSystem.depthMask(true)
             RenderSystem.depthFunc(GL11.GL_LEQUAL)
 
-            outlineVbo.draw(
-                modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader()
-            )
+            cache.edgeBuffer.draw(modelView, RenderSystem.getProjectionMatrix(), RenderSystem.getShader())
             VertexBuffer.unbind()
         }
 
@@ -273,33 +264,17 @@ object PhantomShapesClient : ClientModInitializer {
         RenderSystem.disableCull()
     }
 
-    /** Remove buffers for shapes that no longer exist in the shape list */
-    fun cleanupBuffers() {
-        val shapeNames = shapes.map { it.name }.toSet()
-        for (key in quadVboMap.keys.toList()) {
-            if (key !in shapeNames) {
-                quadVboMap.remove(key)?.takeIf { !it.isClosed }?.close()
-            }
+    fun clearCache() {
+        for (cache in shapeCache.values) {
+            cache.clear()
         }
-        for (key in outlineVboMap.keys.toList()) {
-            if (key !in shapeNames) {
-                outlineVboMap.remove(key)?.takeIf { !it.isClosed }?.close()
-            }
-        }
-    }
-
-    /** General cleanup before the mod or a world unloads */
-    private fun closeAllBuffers() {
-        quadVboMap.values.forEach { if (!it.isClosed) it.close() }
-        outlineVboMap.values.forEach { if (!it.isClosed) it.close() }
-        quadVboMap.clear()
-        outlineVboMap.clear()
+        shapeCache.clear()
     }
 
     fun rerenderAllShapes() {
         if (client.world == null) return
-        for (shape in shapes) {
-            shape.shouldRerender = true
+        for (cache in shapeCache.values) {
+            cache.markGeometryDirty()
         }
     }
 
@@ -307,6 +282,9 @@ object PhantomShapesClient : ClientModInitializer {
         if (loaded) return
         try {
             shapes = SavedDataManager.loadShapes()
+            for (shape in shapes) {
+                shapeCache[shape] = ShapeCache()
+            }
             logger.info("Loaded ${shapes.size} shapes from file")
         } catch (e: Exception) {
             logger.error("Failed to load shapes from file", e)
@@ -314,9 +292,6 @@ object PhantomShapesClient : ClientModInitializer {
             overwriteProtection = true
         }
 
-        for (shape in shapes) {
-            shape.shouldRerender = true
-        }
         loaded = true
     }
 }

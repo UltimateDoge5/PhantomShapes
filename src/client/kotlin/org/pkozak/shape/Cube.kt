@@ -40,14 +40,6 @@ class Cube(
         return positions
     }
 
-    override fun isInRange(x: Int, z: Int): Boolean {
-        return x >= pos.x && x <= pos.x + dimensions.x && z >= pos.z && z <= pos.z + dimensions.z
-    }
-
-    override fun getBoundingBox(): Box {
-        return Box(pos.x, pos.y, pos.z, pos.x + dimensions.x, pos.y + dimensions.y, pos.z + dimensions.z)
-    }
-
     override fun toJsonObject(): JsonObject {
         val json = buildJsonObject {
             put("name", name)

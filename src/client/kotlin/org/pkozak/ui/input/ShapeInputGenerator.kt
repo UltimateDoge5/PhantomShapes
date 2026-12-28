@@ -3,6 +3,7 @@ package org.pkozak.ui.input
 import net.minecraft.client.font.TextRenderer
 import net.minecraft.client.gui.widget.GridWidget
 import net.minecraft.util.math.Vec3i
+import org.pkozak.PhantomShapesClient
 import org.pkozak.shape.*
 
 /**
@@ -129,18 +130,18 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
         inputs[0].setValue(editedShape.rotation.x.toString())
         inputs[0].setChangedListener(fun(rotationX: String) {
             editedShape.rotation.x = rotationX.toInt()
-            editedShape.shouldRerender = true
+            PhantomShapesClient.invalidateGeometry(editedShape)
         })
 
         inputs[1].setValue(editedShape.rotation.y.toString())
         inputs[1].setChangedListener(fun(rotationY: String) {
             editedShape.rotation.y = rotationY.toInt()
-            editedShape.shouldRerender = true
+            PhantomShapesClient.invalidateGeometry(editedShape)
         })
         inputs[2].setValue(editedShape.rotation.z.toString())
         inputs[2].setChangedListener(fun(rotationZ: String) {
             editedShape.rotation.z = rotationZ.toInt()
-            editedShape.shouldRerender = true
+            PhantomShapesClient.invalidateGeometry(editedShape)
         })
     }
 
@@ -169,7 +170,7 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
                         elements[0].getValue().toInt(), elements[1].getValue().toInt(), elements[2].getValue().toInt()
                     )
                     (editedShape as Cube).dimensions = vec
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 }
 
                 elements[0].setValue((editedShape as Cube).dimensions.x.toString())
@@ -185,7 +186,7 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
                 elements[0].setValue((editedShape as Sphere).radius.toString())
                 elements[0].setChangedListener(fun(radius: String) {
                     editedShape.radius = radius.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
             }
 
@@ -193,13 +194,13 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
                 elements[0].setValue((editedShape as Cylinder).radius.toString())
                 elements[0].setChangedListener(fun(radius: String) {
                     editedShape.radius = radius.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
 
                 elements[1].setValue(editedShape.height.toString())
                 elements[1].setChangedListener(fun(height: String) {
                     editedShape.height = height.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
                 addRotationListeners(editedShape)
             }
@@ -208,13 +209,13 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
                 elements[0].setValue((editedShape as Arch).radius.toString())
                 elements[0].setChangedListener(fun(radius: String) {
                     editedShape.radius = radius.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
 
                 elements[1].setValue(editedShape.width.toString())
                 elements[1].setChangedListener(fun(width: String) {
                     editedShape.width = width.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
                 addRotationListeners(editedShape)
             }
@@ -223,19 +224,19 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
                 elements[0].setValue((editedShape as Polygon).radius.toString())
                 elements[0].setChangedListener(fun(radius: String) {
                     editedShape.radius = radius.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
 
                 elements[1].setValue(editedShape.height.toString())
                 elements[1].setChangedListener(fun(height: String) {
                     editedShape.height = height.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
 
                 elements[2].setValue(editedShape.sides.toString())
                 elements[2].setChangedListener(fun(sides: String) {
                     editedShape.sides = sides.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
                 addRotationListeners(editedShape)
             }
@@ -244,13 +245,13 @@ class ShapeInputGenerator(private val textRenderer: TextRenderer) {
                 elements[0].setValue((editedShape as Torus).radius.toString())
                 elements[0].setChangedListener(fun(radius: String) {
                     editedShape.radius = radius.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
 
                 elements[1].setValue(editedShape.minorRadius.toString())
                 elements[1].setChangedListener(fun(minorRadius: String) {
                     editedShape.minorRadius = minorRadius.toInt()
-                    editedShape.shouldRerender = true
+                    PhantomShapesClient.invalidateGeometry(editedShape)
                 })
                 addRotationListeners(editedShape)
             }

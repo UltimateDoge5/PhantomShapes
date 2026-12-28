@@ -101,8 +101,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
         val cancelBtn = ButtonWidget.builder(Text.literal("Cancel")) {
             if (editedShape != null) {
                 val reconstructedShape = Shape.fromJsonObject(originalShape!!)
-                parent.shapes[parent.shapes.indexOf(editedShape)] = reconstructedShape
-                PhantomShapesClient.cleanupBuffers()
+                PhantomShapesClient.replaceShape(editedShape, reconstructedShape)
             }
             close()
         }
@@ -112,6 +111,7 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
             xCoordsInput!!.text = floor(client?.player?.x!!).toInt().toString()
             yCoordsInput!!.text = floor(client?.player?.y!!).toInt().toString()
             zCoordsInput!!.text = floor(client?.player?.z!!).toInt().toString()
+            onCoordinateChange()
         }
             .dimensions(width / 3 - 25 + 108, 100, 20, 20)
             .tooltip(Tooltip.of(Text.literal("Center the shape on player position")))
@@ -183,8 +183,6 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
 
                 errorText = ""
                 editedShape.name = shapeNameInput!!.text
-                editedShape.shouldRerender = true
-                PhantomShapesClient.cleanupBuffers()
             }
 
             // Setup listeners for live position updates
@@ -417,15 +415,17 @@ class ShapeEditorScreen(private val parent: ShapesScreen, private val editedShap
     }
 
     private fun onCoordinateChange() {
+        val shape = editedShape ?: return
         val vec = Vec3d(xCoordsInput!!.text.toDouble(), yCoordsInput!!.text.toDouble(), zCoordsInput!!.text.toDouble())
-        editedShape?.pos = vec
-        editedShape?.shouldRerender = true
+        shape.pos = vec
+        PhantomShapesClient.invalidateGeometry(shape)
     }
 
     private fun onColorChange() {
+        val shape = editedShape ?: return
         val color = validateColor() ?: return
-        editedShape?.color = color
-        editedShape?.shouldRerender = true
+        shape.color = color
+        PhantomShapesClient.invalidateBuffers(shape)
     }
 
     private fun validateColor(): Color? {
