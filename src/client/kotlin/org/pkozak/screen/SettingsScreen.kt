@@ -6,7 +6,6 @@ import dev.isxander.yacl3.api.OptionGroup
 import dev.isxander.yacl3.api.YetAnotherConfigLib
 import net.minecraft.client.gui.screen.Screen
 import net.minecraft.text.Text
-import org.pkozak.PhantomShapesClient
 import org.pkozak.PhantomShapesClient.options
 
 class SettingsScreen {
@@ -38,7 +37,6 @@ class SettingsScreen {
                         .build()
                 )
                 .save {
-                    PhantomShapesClient.rerenderAllShapes()
                     options.saveToFile()
                 }
                 .build()

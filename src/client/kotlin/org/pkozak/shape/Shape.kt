@@ -1,7 +1,6 @@
 package org.pkozak.shape
 
 import kotlinx.serialization.json.JsonObject
-import net.minecraft.util.math.Box
 import net.minecraft.util.math.Vec3d
 import net.minecraft.util.math.Vec3i
 import org.pkozak.Rotation
@@ -15,9 +14,6 @@ abstract class Shape {
     abstract val type: ShapeType
     var enabled = true
     var rotation = Rotation(0, 0, 0) // Every shape has a rotation, even if it's not used
-    var shouldRerender = true
-    var shouldReorder = false
-    var blockAmount = -1 // -1 means unknown - the amount wasn't calculated yet
 
     abstract fun generateBlocks(): MutableSet<Vec3d>
 
@@ -36,13 +32,8 @@ abstract class Shape {
         return transformedBlocks
     }
 
-    abstract fun isInRange(x: Int, z: Int): Boolean
-
-    abstract fun getBoundingBox(): Box
-
     fun toggleVisibility() {
         enabled = !enabled
-        shouldRerender = true
     }
 
     fun getIcon() = when (type) {

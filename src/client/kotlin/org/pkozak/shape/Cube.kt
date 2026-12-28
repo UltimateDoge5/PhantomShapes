@@ -1,7 +1,8 @@
 package org.pkozak.shape
 
-import kotlinx.serialization.json.*
-import net.minecraft.util.math.Box
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import net.minecraft.util.math.Vec3d
 import net.minecraft.util.math.Vec3i
 import java.awt.Color
@@ -13,26 +14,31 @@ class Cube(
 
     override fun generateBlocks(): MutableSet<Vec3d> {
         val positions = mutableSetOf<Vec3d>()
+        if (dimensions.x <= 0 || dimensions.y <= 0 || dimensions.z <= 0) return positions
 
-        // Render the outline of the cube
+        // Since we only want to generate the sides, no need to do worst case of n^3
         for (x in 0 until dimensions.x) {
             for (y in 0 until dimensions.y) {
-                for (z in 0 until dimensions.z) {
-                    if (x == 0 || x == dimensions.x - 1 || y == 0 || y == dimensions.y - 1 || z == 0 || z == dimensions.z - 1) {
-                        positions.add(Vec3d(pos.x + x, pos.y + y, pos.z + z))
-                    }
-                }
+                positions.add(Vec3d(pos.x + x, pos.y + y, pos.z))
+                positions.add(Vec3d(pos.x + x, pos.y + y, pos.z + dimensions.z - 1))
             }
         }
+
+        for (x in 0 until dimensions.x) {
+            for (z in 0 until dimensions.z) {
+                positions.add(Vec3d(pos.x + x, pos.y, pos.z + z))
+                positions.add(Vec3d(pos.x + x, pos.y + dimensions.y - 1, pos.z + z))
+            }
+        }
+
+        for (y in 0 until dimensions.y) {
+            for (z in 0 until dimensions.z) {
+                positions.add(Vec3d(pos.x, pos.y + y, pos.z + z))
+                positions.add(Vec3d(pos.x + dimensions.x - 1, pos.y + y, pos.z + z))
+            }
+        }
+
         return positions
-    }
-
-    override fun isInRange(x: Int, z: Int): Boolean {
-        return x >= pos.x && x <= pos.x + dimensions.x && z >= pos.z && z <= pos.z + dimensions.z
-    }
-
-    override fun getBoundingBox(): Box {
-        return Box(pos.x, pos.y, pos.z, pos.x + dimensions.x, pos.y + dimensions.y, pos.z + dimensions.z)
     }
 
     override fun toJsonObject(): JsonObject {

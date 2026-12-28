@@ -15,6 +15,15 @@ import org.pkozak.util.SavedDataManager.Companion.toSafeBoolean
 import org.pkozak.util.SavedDataManager.Companion.toSafeFloat
 
 class Options {
+    enum class OptionChange {
+        DRAW_ON_BLOCKS,
+        BLOCK_SIZE,
+        DRAW_MODE,
+        OPACITY,
+    }
+
+    var onOptionChanged: ((OptionChange) -> Unit)? = null
+
     var renderShapes = true
     var renderShapesOption: Option<Boolean>? = null
 
@@ -62,17 +71,26 @@ class Options {
         drawOnBlocksOption = Option.createBuilder<Boolean>()
             .name(Text.translatable("options.phantomshapes.draw_on_blocks"))
             .description(OptionDescription.of(Text.translatable("options.phantomshapes.draw_on_blocks.tooltip")))
-            .binding(false, { drawOnBlocks }, { drawOnBlocks = it })
+            .binding(false, { drawOnBlocks }, {
+                drawOnBlocks = it
+                onOptionChanged?.invoke(OptionChange.DRAW_ON_BLOCKS)
+            })
             .controller { opt -> BooleanControllerBuilder.create(opt).coloured(true) }.build()
 
         drawModeOption = Option.createBuilder<DrawMode>().name(Text.translatable("options.phantomshapes.draw_mode"))
             .description(OptionDescription.of(Text.translatable("options.phantomshapes.draw_mode.tooltip")))
-            .binding(DrawMode.BOTH, { drawMode }, { drawMode = it })
+            .binding(DrawMode.BOTH, { drawMode }, {
+                drawMode = it
+                onOptionChanged?.invoke(OptionChange.DRAW_MODE)
+            })
             .controller { opt -> EnumControllerBuilder.create(opt).enumClass(DrawMode::class.java) }.build()
 
         fillOpacityOption = Option.createBuilder<Float>().name(Text.translatable("options.phantomshapes.fill_opacity"))
             .description(OptionDescription.of(Text.translatable("options.phantomshapes.fill_opacity.tooltip")))
-            .binding(0.4f, { fillOpacity }, { fillOpacity = it }).controller { opt ->
+            .binding(0.4f, { fillOpacity }, {
+                fillOpacity = it
+                onOptionChanged?.invoke(OptionChange.OPACITY)
+            }).controller { opt ->
                 FloatSliderControllerBuilder.create(opt).range(0.0f, 1.0f).step(0.1f).formatValue {
                     if (it == 0.0f) Text.of("Hidden") else Text.of((it * 100).toInt().toString() + "%")
                 }
@@ -81,7 +99,10 @@ class Options {
         outlineOpacityOption =
             Option.createBuilder<Float>().name(Text.translatable("options.phantomshapes.outline_opacity"))
                 .description(OptionDescription.of(Text.translatable("options.phantomshapes.outline_opacity.tooltip")))
-                .binding(0.7f, { outlineOpacity }, { outlineOpacity = it }).controller { opt ->
+                .binding(0.7f, { outlineOpacity }, {
+                    outlineOpacity = it
+                    onOptionChanged?.invoke(OptionChange.OPACITY)
+                }).controller { opt ->
                     FloatSliderControllerBuilder.create(opt).range(0.0f, 1.0f).step(0.1f).formatValue {
                         if (it == 0.0f) Text.of("Hidden") else Text.of((it * 100).toInt().toString() + "%")
                     }
@@ -89,7 +110,10 @@ class Options {
 
         blockSizeOption = Option.createBuilder<Float>().name(Text.translatable("options.phantomshapes.block_size"))
             .description(OptionDescription.of(Text.translatable("options.phantomshapes.block_size.tooltip")))
-            .binding(0.7f, { blockSize }, { blockSize = it }).controller { opt ->
+            .binding(0.7f, { blockSize }, {
+                blockSize = it
+                onOptionChanged?.invoke(OptionChange.BLOCK_SIZE)
+            }).controller { opt ->
                 FloatSliderControllerBuilder.create(opt).range(0.1f, 1.0f).step(0.1f).formatValue {
                     Text.of((it * 100).toInt().toString() + "% of a block")
                 }

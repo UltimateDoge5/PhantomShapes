@@ -132,7 +132,8 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
         posWidget.height = 22
         adder.add(posWidget)
 
-        val blockAmount = if (shape.blockAmount == -1) "Unknown" else shape.blockAmount.toString()
+        val blockAmountValue = PhantomShapesClient.getBlockAmount(shape)
+        val blockAmount = if (blockAmountValue == -1) "Unknown" else blockAmountValue.toString()
         val blockAmountWidget = TextWidget(Text.of(blockAmount), this.textRenderer)
         blockAmountWidget.height = 22
         adder.add(blockAmountWidget)
@@ -195,7 +196,7 @@ class ShapesScreen(private val parent: Screen?, internal val shapes: MutableList
     }
 
     private fun removeShape(shape: Shape) {
-        shapes.remove(shape)
+        PhantomShapesClient.removeShape(shape)
         // We need to reinitialize the grid from scratch
         initGrid()
     }

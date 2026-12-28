@@ -1,5 +1,6 @@
 package org.pkozak.shape
 
+import org.pkozak.util.MathUtil.Companion.roundSymmetric
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -22,17 +23,17 @@ class Polygon(
     override val type = ShapeType.POLYGON
 
     override fun generateBlocks(): MutableSet<Vec3d> {
-        if (sides < 3 || radius <= 0) return mutableSetOf()
-        val vertices = mutableSetOf<Vec3i>()
-        val blockPositions = mutableSetOf<Vec3d>()
+        if (sides < 3 || radius <= 0 || height <= 0) return mutableSetOf()
+        val vertices = mutableListOf<Vec3i>()
+        val baseLayer = mutableSetOf<Vec3d>()
 
         val angleIncrement = 2 * Math.PI / sides
 
         for (i in 0 until sides) {
             val theta = i * angleIncrement
-            val x = pos.x + radius * cos(theta)
-            val z = pos.z + radius * sin(theta)
-            vertices.add(Vec3i(x.roundToInt(), pos.y.roundToInt(), z.roundToInt()))
+            val x = pos.x.roundToInt() + roundSymmetric(radius * cos(theta))
+            val z = pos.z.roundToInt() + roundSymmetric(radius * sin(theta))
+            vertices.add(Vec3i(x, pos.y.roundToInt(), z))
         }
 
         // Connect the vertices
@@ -41,30 +42,28 @@ class Polygon(
             val vertex1 = vertices.elementAt(i)
             val vertex2 = vertices.elementAt(next)
 
-            blockPositions.addAll(
-                blockLine(
-                    vertex1.x,
-                    vertex1.z,
-                    vertex2.x,
-                    vertex2.z
-                )
+            addBlockLines(
+                baseLayer,
+                vertex1.x,
+                vertex1.z,
+                vertex2.x,
+                vertex2.z
             )
         }
 
         // Scale with height
-        val blockPositionsCopy = blockPositions.toMutableSet()
-        for (i in 1 until height) {
-            blockPositionsCopy.forEach { blockPositions.add(Vec3d(it.x, it.y + i, it.z)) }
+        val blockPositions = mutableSetOf<Vec3d>()
+        for (block in baseLayer) {
+            for (y in 0 until height) {
+                blockPositions.add(Vec3d(block.x, block.y + y, block.z))
+            }
         }
 
-        // Offset the polygon by -1 in the x
-        return blockPositions.map { Vec3d(it.x - 1, it.y, it.z) }.toMutableSet()
+        return blockPositions
     }
 
     // Plot lines on the Minecraft's square grid between vertices using Bresenham's line algorithm
-    private fun blockLine(x1: Int, z1: Int, x2: Int, z2: Int): MutableSet<Vec3d> {
-        val blockPositions = mutableSetOf<Vec3d>()
-
+    private fun addBlockLines(blockPositions: MutableSet<Vec3d>, x1: Int, z1: Int, x2: Int, z2: Int) {
         // Need to use var because we will be changing these values
         var x = x1
         var z = z1
@@ -88,8 +87,6 @@ class Polygon(
                 z += sz
             }
         }
-
-        return blockPositions
     }
 
     override fun toJsonObject(): JsonObject {
