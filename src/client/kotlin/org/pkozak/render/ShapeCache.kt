@@ -10,8 +10,6 @@ class ShapeCache() {
     private var allBlocks: Set<BlockPos> = emptySet()                 // complete generated shape, world positions
     private var visibleBlocks: MutableSet<BlockPos> = mutableSetOf()  // filtered sub-set of all the generated blocks
 
-    val blockAmount: Int get() = visibleBlocks.size
-
     // This could get used in a frustum check before we build
     private var bounds: Box? = null
 
@@ -31,6 +29,7 @@ class ShapeCache() {
 
     fun markGeometryDirty() {
         geometryDirty = true
+        bounds = null
     }
 
     fun markMeshDirty() {
@@ -45,36 +44,19 @@ class ShapeCache() {
         bufferDirty = false
     }
 
+    // Called only when the shape's generated geometry changes.
     fun setBlocks(blocks: Set<BlockPos>, client: MinecraftClient, drawOnBlocks: Boolean) {
         allBlocks = blocks
         geometryDirty = false
         meshDirty = true
 
         if (allBlocks.isEmpty()) {
-            clear()
+            clearGeometry()
             return
         }
 
-        // TODO: measure performance of this?
-        // O(6n) is not that bad for a one time scan. The shape itself must be huge for this to tank performance
-        val minX = blocks.minOf { it.x }
-        val minY = blocks.minOf { it.y }
-        val minZ = blocks.minOf { it.z }
-        val maxX = blocks.maxOf { it.x }
-        val maxY = blocks.maxOf { it.y }
-        val maxZ = blocks.maxOf { it.z }
-
-        bounds = Box(
-            minX.toDouble(), minY.toDouble(), minZ.toDouble(),
-            (maxX + 1).toDouble(), (maxY + 1).toDouble(), (maxZ + 1).toDouble()
-        )
-
-        if (!drawOnBlocks) {
-            visibleBlocks = allBlocks.filter { block ->
-                val blockState = client.world?.getBlockState(block) ?: return@filter false
-                blockState.isAir || blockState.isReplaceable
-            }.toMutableSet()
-        }
+        updateBounds(blocks)
+        refreshVisibility(client, drawOnBlocks)
     }
 
     fun getBlocks(drawOnBlocks: Boolean): Set<BlockPos> {
@@ -85,6 +67,18 @@ class ShapeCache() {
         this.mesh = mesh
         meshDirty = false
         bufferDirty = true
+    }
+
+    // Called when the geometry stays valid but filtering/options change.
+    fun refreshVisibility(client: MinecraftClient, drawOnBlocks: Boolean) {
+        if (!drawOnBlocks) {
+            visibleBlocks = allBlocks.filterTo(mutableSetOf()) {
+                val state = client.world?.getBlockState(it) ?: return
+                state.isAir || state.isReplaceable
+            }
+        }
+        // if drawOnBlocks == true, visibleBlocks is simply unused
+        meshDirty = true
     }
 
     // Instead of ordering a geometry rebuild, just add or remove the block to/from the visible list,
@@ -104,16 +98,38 @@ class ShapeCache() {
         if (updated) meshDirty = true
     }
 
+    fun updateBounds(blocks: Set<BlockPos>) {
+        // O(6n) is not that bad for a one time scan. The shape itself must be huge for this to tank performance
+        val minX = blocks.minOf { it.x }
+        val minY = blocks.minOf { it.y }
+        val minZ = blocks.minOf { it.z }
+        val maxX = blocks.maxOf { it.x }
+        val maxY = blocks.maxOf { it.y }
+        val maxZ = blocks.maxOf { it.z }
+
+        bounds = Box(
+            minX.toDouble(), minY.toDouble(), minZ.toDouble(),
+            (maxX + 1).toDouble(), (maxY + 1).toDouble(), (maxZ + 1).toDouble()
+        )
+    }
+
+    fun blockAmount(drawOnBlocks: Boolean): Int = (if (drawOnBlocks) allBlocks else visibleBlocks).size
+
     fun getBoundingBox(): Box? {
         return bounds
     }
 
-    fun clear() {
-        faceBuffer.close()
-        edgeBuffer.close()
-
-        mesh = null
+    fun clearGeometry() {
         allBlocks = emptySet()
         visibleBlocks.clear()
+        mesh = null
+        bounds = null
+        meshDirty = true
+        bufferDirty = true
+    }
+
+    fun closeBuffers() {
+        if (!faceBuffer.isClosed) faceBuffer.close()
+        if (!edgeBuffer.isClosed) edgeBuffer.close()
     }
 }

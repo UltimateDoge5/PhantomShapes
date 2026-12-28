@@ -1,13 +1,11 @@
 package org.pkozak.shape
 
 import kotlinx.serialization.json.JsonObject
-import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Vec3d
 import net.minecraft.util.math.Vec3i
 import org.pkozak.Rotation
 import org.pkozak.ui.Icons
 import java.awt.Color
-import kotlin.math.roundToInt
 
 abstract class Shape {
     abstract var color: Color

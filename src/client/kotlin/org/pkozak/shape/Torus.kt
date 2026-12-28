@@ -5,11 +5,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import net.minecraft.util.math.Vec3d
 import java.awt.Color
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.round
-import kotlin.math.sin
-import kotlin.math.PI
+import kotlin.math.*
 
 class Torus(
     override var name: String,
@@ -26,8 +22,9 @@ class Torus(
 
         // Scale the steps dynamically based on the circumference.
         // The radial should be always larger than the tubular, for a nice result.
-        val radialSteps = max(16, round(2 * PI * (radius + minorRadius)).toInt())
-        val tubularSteps = max(8, round(2 * PI * minorRadius).toInt())
+        // Additionally, we multiply by two (spacing < 1) to oversample to make sure that no block gaps appear.
+        val radialSteps = max(16, ceil(2 * PI * (radius + minorRadius) * 2.0f).toInt())
+        val tubularSteps = max(8, ceil(2 * PI * minorRadius * 2.0f).toInt())
 
         for (i in 0 until radialSteps) {
             val u = 2 * Math.PI * i / radialSteps

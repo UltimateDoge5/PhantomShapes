@@ -78,11 +78,11 @@ object PhantomShapesClient : ClientModInitializer {
     }
 
     fun getBlockAmount(shape: Shape): Int {
-        return shapeCache[shape]?.blockAmount ?: -1
+        return shapeCache[shape]?.blockAmount(options.drawOnBlocks) ?: -1
     }
 
     fun removeShape(shape: Shape) {
-        shapeCache.remove(shape)?.clear()
+        shapeCache.remove(shape)?.closeBuffers()
         shapes.remove(shape)
     }
 
@@ -91,25 +91,55 @@ object PhantomShapesClient : ClientModInitializer {
         if (index >= 0) {
             shapes[index] = newShape
         }
-        shapeCache.remove(oldShape)?.clear()
+        shapeCache.remove(oldShape)?.closeBuffers()
     }
 
     override fun onInitializeClient() {
+        options.onOptionChanged = { change ->
+            when (change) {
+                Options.OptionChange.DRAW_ON_BLOCKS -> shapeCache.values.forEach {
+                    it.refreshVisibility(client, options.drawOnBlocks)
+                }
+
+                Options.OptionChange.BLOCK_SIZE -> shapeCache.values.forEach {
+                    it.markMeshDirty()
+                }
+
+                Options.OptionChange.DRAW_MODE,
+                Options.OptionChange.OPACITY -> shapeCache.values.forEach {
+                    it.markBuffersDirty()
+                }
+            }
+        }
+
         WorldRenderEvents.END.register { context ->
             if (!options.renderShapes) return@register
 
             val camera = context.camera()
+            val frustum = context.frustum()
+            val renderDistance = MinecraftClient.getInstance().options.viewDistance.value * 16
 
             // Sort shapes from farthest to nearest to ensure correct rendering order to retain correct transparency if multiple shapes are in view
             shapes.sortByDescending { it.pos.squaredDistanceTo(camera.pos) }
 
             for (shape in shapes) {
-                val distance = shape.pos.distanceTo(context.camera().pos)
-                val renderDistance = MinecraftClient.getInstance().options.viewDistance.value * 16
+                if (!shape.enabled) continue
 
                 // Skip rendering if the shape is disabled or too far away
-                if (!shape.enabled || distance > renderDistance) continue
-                buildShape(shape)
+                val bounds = shapeCache.getOrPut(shape) { ShapeCache() }.getBoundingBox()
+                if (bounds !== null) {
+                    // Get the distance between the nearest block of the shape to the camera
+                    val dx = maxOf(bounds.minX - camera.pos.x, 0.0, camera.pos.x - bounds.maxX)
+                    val dy = maxOf(bounds.minY - camera.pos.y, 0.0, camera.pos.y - bounds.maxY)
+                    val dz = maxOf(bounds.minZ - camera.pos.z, 0.0, camera.pos.z - bounds.maxZ)
+                    if (dx * dx + dy * dy + dz * dz >= renderDistance * renderDistance) continue
+                }
+
+                // If the shape is not clearly in the players view, skip
+                if (bounds != null && frustum != null && !frustum.isVisible(bounds)) continue
+
+                // If the built shape has nothing to render, skip
+                if (!buildShape(shape)) continue
                 drawShape(context, shape)
             }
         }
@@ -176,7 +206,7 @@ object PhantomShapesClient : ClientModInitializer {
         })
     }
 
-    private fun buildShape(shape: Shape) {
+    private fun buildShape(shape: Shape): Boolean {
         val tessellator = Tessellator.getInstance()
         val cache = shapeCache.getOrPut(shape) { ShapeCache() }
 
@@ -187,6 +217,9 @@ object PhantomShapesClient : ClientModInitializer {
             cache.setBlocks(blockSet, client, options.drawOnBlocks)
         }
 
+        // The mesh will be empty, so skip for clarity. Buffer builders throw if provided no vertex positions.
+        if (cache.getBlocks(options.drawOnBlocks).isEmpty()) return false
+
         if (cache.needsMesh) {
             val origin = BlockPos(shape.pos.x.roundToInt(), shape.pos.y.roundToInt(), shape.pos.z.roundToInt())
             val blocks = cache.getBlocks(options.drawOnBlocks).toHashSet()
@@ -194,6 +227,7 @@ object PhantomShapesClient : ClientModInitializer {
             cache.updateMesh(ShapeMesh.build(origin, blocks, options.blockSize))
         }
 
+        // If we had any blocks, there will be always something to draw
         if (cache.needsBuffers) {
             if (options.drawMode != Options.DrawMode.FACES)
                 ShapeRenderer.uploadEdges(tessellator, cache.mesh!!, shape.color, cache.edgeBuffer)
@@ -203,6 +237,7 @@ object PhantomShapesClient : ClientModInitializer {
 
             cache.markBuffersUploaded()
         }
+        return true
     }
 
     private fun drawShape(context: WorldRenderContext, shape: Shape) {
@@ -266,7 +301,7 @@ object PhantomShapesClient : ClientModInitializer {
 
     fun clearCache() {
         for (cache in shapeCache.values) {
-            cache.clear()
+            cache.closeBuffers()
         }
         shapeCache.clear()
     }
@@ -282,9 +317,6 @@ object PhantomShapesClient : ClientModInitializer {
         if (loaded) return
         try {
             shapes = SavedDataManager.loadShapes()
-            for (shape in shapes) {
-                shapeCache[shape] = ShapeCache()
-            }
             logger.info("Loaded ${shapes.size} shapes from file")
         } catch (e: Exception) {
             logger.error("Failed to load shapes from file", e)
